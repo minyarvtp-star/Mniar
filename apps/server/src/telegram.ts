@@ -56,7 +56,7 @@ export class TelegramGateway {
     const sessionToken = randomUUID();
     const user = { id: String(me.id), firstName: me.firstName ?? "Telegram user", username: me.username };
     const expiresAt = Date.now() + this.ttlMs;
-    if (this.store) await this.store.save({ token: sessionToken, session: item.client.session.save(), user, expiresAt });
+    if (this.store) await this.store.save({ token: sessionToken, session: (item.client.session as StringSession).save(), user, expiresAt });
     this.active.set(sessionToken, { client: item.client, user, expiresAt, peers: new Map<string, any>() });
     this.pending.delete(challengeId);
     return { passwordNeeded: false as const, sessionToken, user: this.active.get(sessionToken)!.user };
