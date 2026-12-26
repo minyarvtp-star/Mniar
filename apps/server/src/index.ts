@@ -95,7 +95,7 @@ app.get<{ Headers: { authorization?: string } }>("/api/dialogs", async (request,
 });
 
 
-app.get<{ Headers: { authorization?: string }; Params: { peer: string }; Querystring: { limit?: string; offsetId?: string }> }("/api/messages/:peer", async (request, reply) => {
+app.get<{ Headers: { authorization?: string }; Params: { peer: string }; Querystring: { limit?: string; offsetId?: string } }>("/api/messages/:peer", async (request, reply) => {
   const token = request.headers.authorization?.replace(/^Bearer\s+/i, "");
   if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
   const limit = Math.min(100, Math.max(1, Number(request.query.limit ?? 50) || 50));
