@@ -98,7 +98,7 @@ export class TelegramGateway {
     })).filter((item: any) => item.text);
   }
 
-  async sendMessage(token: string, peer: string, message: string) {
+  async sendMedia(token: string, peer: string, file: Buffer, fileName: string, mimeType: string, caption = "") {\n    const session = this.active.get(token);\n    if (!session || session.expiresAt < Date.now()) throw new Error("Session expired");\n    const entity = session.peers.get(peer);\n    if (!entity) throw new Error("Unknown peer; refresh dialogs first");\n    await session.client.sendFile(entity, { file, fileName, caption, forceDocument: !mimeType.startsWith("image/") });\n  }\n\n  async sendMessage(token: string, peer: string, message: string) {
     const session = this.active.get(token);
     if (!session || session.expiresAt < Date.now()) throw new Error("Session expired");
     const entity = session.peers.get(peer);
