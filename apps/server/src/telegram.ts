@@ -4,7 +4,7 @@ import { StringSession } from "telegram/sessions/index.js";
 import { SessionStore } from "./session-store.js";
 
 type Pending = { client: TelegramClient; phone: string; phoneCodeHash: string; expiresAt: number };
-type Active = { client: TelegramClient; user: { id: string; firstName: string; username?: string }; expiresAt: number; peers: Map<string, any> };
+type Active = { client: TelegramClient; user: { id: string; firstName: string; username?: string }; expiresAt: number; peers: Map<string, any>; lastPersistedAt?: number };
 
 export class TelegramGateway {
   private pending = new Map<string, Pending>();
@@ -29,18 +29,43 @@ export class TelegramGateway {
     }
   }
 
+  private pruneExpiredPending(now = Date.now()) {
+    for (const [id, item] of this.pending) {
+      if (item.expiresAt <= now) {
+        this.pending.delete(id);
+        void item.client.disconnect().catch(() => undefined);
+      }
+    }
+  }
+
+  private persistSession(token: string, session: Active) {
+    if (!this.store) return;
+    const now = Date.now();
+    if (session.lastPersistedAt && now - session.lastPersistedAt < 60_000) return;
+    session.lastPersistedAt = now;
+    void this.store.save({ token, session: (session.client.session as StringSession).save(), user: session.user, expiresAt: session.expiresAt })
+      .catch(() => { session.lastPersistedAt = 0; });
+  }
+
   async requestCode(phone: string, apiId: number, apiHash: string) {
+    this.pruneExpiredPending();
     const client = new TelegramClient(new StringSession(""), apiId, apiHash, { connectionRetries: 3 });
-    await client.connect();
-    const sent = await client.sendCode({ apiId, apiHash }, phone);
-    const challengeId = randomUUID();
-    this.pending.set(challengeId, { client, phone, phoneCodeHash: sent.phoneCodeHash, expiresAt: Date.now() + this.ttlMs });
-    return { challengeId };
+    try {
+      await client.connect();
+      const sent = await client.sendCode({ apiId, apiHash }, phone);
+      const challengeId = randomUUID();
+      this.pending.set(challengeId, { client, phone, phoneCodeHash: sent.phoneCodeHash, expiresAt: Date.now() + Math.min(this.ttlMs, 10 * 60_000) });
+      return { challengeId };
+    } catch (error) {
+      await client.disconnect().catch(() => undefined);
+      throw error;
+    }
   }
 
   async verify(challengeId: string, code: string, password?: string) {
+    this.pruneExpiredPending();
     const item = this.pending.get(challengeId);
-    if (!item || item.expiresAt < Date.now()) throw new Error("Challenge expired");
+    if (!item || item.expiresAt <= Date.now()) throw new Error("Challenge expired");
     try {
       await item.client.invoke(new Api.auth.SignIn({ phoneNumber: item.phone, phoneCodeHash: item.phoneCodeHash, phoneCode: code }));
     } catch (error: any) {
@@ -57,15 +82,23 @@ export class TelegramGateway {
     const user = { id: String(me.id), firstName: me.firstName ?? "Telegram user", username: me.username };
     const expiresAt = Date.now() + this.ttlMs;
     if (this.store) await this.store.save({ token: sessionToken, session: (item.client.session as StringSession).save(), user, expiresAt });
-    this.active.set(sessionToken, { client: item.client, user, expiresAt, peers: new Map<string, any>() });
+    this.active.set(sessionToken, { client: item.client, user, expiresAt, peers: new Map<string, any>(), lastPersistedAt: Date.now() });
     this.pending.delete(challengeId);
     return { passwordNeeded: false as const, sessionToken, user: this.active.get(sessionToken)!.user };
   }
 
   getUser(token: string) {
     const session = this.active.get(token);
-    if (!session || session.expiresAt < Date.now()) { this.active.delete(token); return null; }
+    if (!session || session.expiresAt < Date.now()) {
+      if (session) {
+        this.active.delete(token);
+        void session.client.disconnect().catch(() => undefined);
+        void this.store?.delete(token).catch(() => undefined);
+      }
+      return null;
+    }
     session.expiresAt = Date.now() + this.ttlMs;
+    this.persistSession(token, session);
     return session.user;
   }
 
@@ -134,6 +167,7 @@ export class TelegramGateway {
     const session = this.active.get(token);
     if (!session || session.expiresAt < Date.now()) throw new Error("Session expired");
     session.expiresAt = Date.now() + this.ttlMs;
+    this.persistSession(token, session);
     return session;
   }
 
