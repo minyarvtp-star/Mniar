@@ -1,0 +1,16 @@
+{
+  "name": "munyar-telegram",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": ["apps/web", "apps/server"],
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c blue,magenta \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:server": "npm --workspace @munyar/server run dev",
+    "dev:web": "npm --workspace @munyar/web run dev",
+    "build": "npm run build --workspace @munyar/server && npm run build --workspace @munyar/web",
+    "start": "npm --workspace @munyar/server run start",
+    "typecheck": "npm run typecheck --workspace @munyar/server && npm run typecheck --workspace @munyar/web"
+  },
+  "devDependencies": { "concurrently": "^9.1.2", "typescript": "^5.7.3" },
+  "engines": { "node": ">=20" }
+}
