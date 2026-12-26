@@ -187,10 +187,10 @@ export class TelegramGateway {
   async searchContacts(token: string, query: string) {
     const session = this.requireSession(token);
     const result: any = await session.client.invoke(new Api.contacts.Search({ q: query, limit: 30 }));
-    return (result.users ?? []).map((u: any) => ({
+    return (result.users ?? []).map((u: any) => { session.peers.set(String(u.id), u); return {
       id: String(u.id), firstName: u.firstName ?? "", lastName: u.lastName ?? "",
       username: u.username ?? null, phone: u.phone ?? null, isBot: Boolean(u.bot)
-    }));
+    }; });
   }
 
   async createGroup(token: string, title: string, usernames: string[]) {
@@ -217,10 +217,10 @@ export class TelegramGateway {
   async getContacts(token: string) {
     const session = this.requireSession(token);
     const result: any = await session.client.invoke(new Api.contacts.GetContacts({ hash: 0 as any }));
-    return (result.users ?? []).map((u: any) => ({
+    return (result.users ?? []).map((u: any) => { session.peers.set(String(u.id), u); return {
       id: String(u.id), firstName: u.firstName ?? "", lastName: u.lastName ?? "",
       username: u.username ?? null, phone: u.phone ?? null
-    }));
+    }; });
   }
 
   async logout(token: string) {
