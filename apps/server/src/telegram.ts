@@ -95,7 +95,8 @@ export class TelegramGateway {
     return messages.map((item: any) => ({
       id: String(item.id), text: item.message ?? "", outgoing: Boolean(item.out),
       date: item.date ? new Date(Number(item.date) * 1000).toISOString() : null
-      hasMedia: Boolean(item.media), mediaType: item.photo ? "photo" : item.media?.document?.mimeType ?? null\n    })).filter((item: any) => item.text || item.hasMedia);
+      hasMedia: Boolean(item.media), mediaType: item.photo ? "photo" : item.media?.document?.mimeType ?? null
+    })).filter((item: any) => item.text || item.hasMedia);
   }
 
 
