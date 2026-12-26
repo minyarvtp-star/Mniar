@@ -148,6 +148,106 @@ app.post<{ Headers: { authorization?: string }; Body: { peer: string; fileName: 
   }
 });
 
+const authToken = (request: { headers: { authorization?: string } }) =>
+  request.headers.authorization?.replace(/^Bearer\\s+/i, "");
+
+app.get<{ Headers: { authorization?: string } }>("/api/contacts", async (request, reply) => {
+  const token = authToken(request);
+  if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
+  try { return { contacts: await telegram.getContacts(token) }; }
+  catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر تحميل جهات الاتصال." }); }
+});
+
+app.get<{ Headers: { authorization?: string }; Querystring: { q?: string } }>("/api/contacts/search", async (request, reply) => {
+  const token = authToken(request);
+  const q = (request.query.q ?? "").trim();
+  if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
+  if (q.length < 2 || q.length > 100) return reply.code(400).send({ error: "أدخل حرفين على الأقل للبحث." });
+  try { return { results: await telegram.searchContacts(token, q) }; }
+  catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر البحث عن المستخدمين." }); }
+});
+
+app.post<{ Headers: { authorization?: string }; Body: { peer: string; messageId: number; text: string } }>("/api/messages/edit", async (request, reply) => {
+  const token = authToken(request);
+  const body = z.object({ peer: z.string().min(1).max(128), messageId: z.number().int().positive(), text: z.string().min(1).max(4096) }).safeParse(request.body);
+  if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
+  if (!body.success) return reply.code(400).send({ error: "بيانات تعديل الرسالة غير صالحة." });
+  try { await telegram.editMessage(token, body.data.peer, body.data.messageId, body.data.text); return { ok: true }; }
+  catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر تعديل الرسالة. قد لا تملك صلاحية تعديلها." }); }
+});
+
+app.post<{ Headers: { authorization?: string }; Body: { peer: string; messageId: number; revoke?: boolean } }>("/api/messages/delete", async (request, reply) => {
+  const token = authToken(request);
+  const body = z.object({ peer: z.string().min(1).max(128), messageId: z.number().int().positive(), revoke: z.boolean().optional() }).safeParse(request.body);
+  if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
+  if (!body.success) return reply.code(400).send({ error: "بيانات حذف الرسالة غير صالحة." });
+  try { await telegram.deleteMessage(token, body.data.peer, body.data.messageId, body.data.revoke ?? true); return { ok: true }; }
+  catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر حذف الرسالة." }); }
+});
+
+app.post<{ Headers: { authorization?: string }; Body: { fromPeer: string; toPeer: string; messageId: number } }>("/api/messages/forward", async (request, reply) => {
+  const token = authToken(request);
+  const body = z.object({ fromPeer: z.string().min(1).max(128), toPeer: z.string().min(1).max(128), messageId: z.number().int().positive() }).safeParse(request.body);
+  if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
+  if (!body.success) return reply.code(400).send({ error: "بيانات إعادة التوجيه غير صالحة." });
+  try { await telegram.forwardMessage(token, body.data.fromPeer, body.data.toPeer, body.data.messageId); return { ok: true }; }
+  catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذرت إعادة توجيه الرسالة." }); }
+});
+
+app.post<{ Headers: { authorization?: string }; Body: { peer: string; messageId: number; unpin?: boolean } }>("/api/messages/pin", async (request, reply) => {
+  const token = authToken(request);
+  const body = z.object({ peer: z.string().min(1).max(128), messageId: z.number().int().positive(), unpin: z.boolean().optional() }).safeParse(request.body);
+  if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
+  if (!body.success) return reply.code(400).send({ error: "بيانات تثبيت الرسالة غير صالحة." });
+  try { await telegram.pinMessage(token, body.data.peer, body.data.messageId, body.data.unpin ?? false); return { ok: true }; }
+  catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر تثبيت الرسالة أو لا تملك الصلاحية." }); }
+});
+
+app.post<{ Headers: { authorization?: string }; Body: { peer: string; messageId?: number } }>("/api/messages/read", async (request, reply) => {
+  const token = authToken(request);
+  const body = z.object({ peer: z.string().min(1).max(128), messageId: z.number().int().positive().optional() }).safeParse(request.body);
+  if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
+  if (!body.success) return reply.code(400).send({ error: "بيانات القراءة غير صالحة." });
+  try { await telegram.markRead(token, body.data.peer, body.data.messageId); return { ok: true }; }
+  catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر تحديث حالة القراءة." }); }
+});
+
+app.post<{ Headers: { authorization?: string }; Body: { peer: string; messageId: number; emoji: string } }>("/api/messages/reaction", async (request, reply) => {
+  const token = authToken(request);
+  const body = z.object({ peer: z.string().min(1).max(128), messageId: z.number().int().positive(), emoji: z.string().min(1).max(16) }).safeParse(request.body);
+  if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
+  if (!body.success) return reply.code(400).send({ error: "التفاعل غير صالح." });
+  try { await telegram.sendReaction(token, body.data.peer, body.data.messageId, body.data.emoji); return { ok: true }; }
+  catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر إرسال التفاعل." }); }
+});
+
+app.post<{ Headers: { authorization?: string }; Body: { peer: string } }>("/api/messages/typing", async (request, reply) => {
+  const token = authToken(request);
+  const body = z.object({ peer: z.string().min(1).max(128) }).safeParse(request.body);
+  if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
+  if (!body.success) return reply.code(400).send({ error: "المحادثة غير صالحة." });
+  try { await telegram.setTyping(token, body.data.peer); return { ok: true }; }
+  catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر إرسال حالة الكتابة." }); }
+});
+
+app.post<{ Headers: { authorization?: string }; Body: { title: string; usernames: string[] } }>("/api/groups", async (request, reply) => {
+  const token = authToken(request);
+  const body = z.object({ title: z.string().trim().min(1).max(128), usernames: z.array(z.string().trim().min(1).max(64)).min(1).max(50) }).safeParse(request.body);
+  if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
+  if (!body.success) return reply.code(400).send({ error: "أدخل اسم المجموعة ومستخدمًا واحدًا على الأقل." });
+  try { return { ok: true, group: await telegram.createGroup(token, body.data.title, body.data.usernames) }; }
+  catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر إنشاء المجموعة. تحقق من أسماء المستخدمين." }); }
+});
+
+app.post<{ Headers: { authorization?: string }; Body: { title: string; about?: string; broadcast: boolean } }>("/api/channels", async (request, reply) => {
+  const token = authToken(request);
+  const body = z.object({ title: z.string().trim().min(1).max(128), about: z.string().max(255).optional(), broadcast: z.boolean() }).safeParse(request.body);
+  if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
+  if (!body.success) return reply.code(400).send({ error: "بيانات القناة غير صالحة." });
+  try { return { ok: true, channel: await telegram.createChannel(token, body.data.title, body.data.about ?? "", body.data.broadcast) }; }
+  catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر إنشاء القناة." }); }
+});
+
 app.setNotFoundHandler((request, reply) => {
   if (request.method === "GET" && !request.url.startsWith("/api/") && !request.url.startsWith("/health")) {
     return reply.sendFile("index.html");
