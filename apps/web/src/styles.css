@@ -68,3 +68,10 @@ button,input{touch-action:manipulation}
 .message-audio{display:block;max-width:280px;width:100%;margin-top:8px}
 .message-file{display:inline-flex;margin-top:8px;padding:9px 12px;border-radius:9px;background:#ffffff12;color:#d4ceff;font-size:11px;text-decoration:none}
 @media(max-width:700px){.contact-search{height:42px}.community-actions button{min-height:36px}.bubble-wrap{max-width:91%}.message-actions{opacity:1}.message-actions button{width:29px;height:28px}}
+
+.reply-preview{width:min(calc(100% - 42px),850px);margin:0 auto 8px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-right:3px solid #a99aff;border-radius:9px;background:#252c40;color:#e9e8f5}
+.reply-preview div{min-width:0;display:flex;flex-direction:column;gap:3px}
+.reply-preview b{font-size:10px;color:#bdb2ff}
+.reply-preview span{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70vw;color:#c4cada}
+.reply-preview button{border:0;background:none;color:#c8c4db;font-size:22px}
+@media(max-width:700px){.reply-preview{width:calc(100% - 18px);margin-bottom:6px}}
