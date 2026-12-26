@@ -1,5 +1,11 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { Pool } from "pg";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const Pool = require("pg").Pool as new (config?: any) => {
+  query(query: string, values?: any[]): Promise<{ rows: any[]; rowCount: number | null }>;
+  end(): Promise<void>;
+};
 
 export type PersistedSession = {
   token: string;
