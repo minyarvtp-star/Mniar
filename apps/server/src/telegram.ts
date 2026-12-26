@@ -122,12 +122,12 @@ export class TelegramGateway {
     await session.client.sendFile(entity, { file, caption, forceDocument: !mimeType.startsWith("image/") });
   }
 
-  async sendMessage(token: string, peer: string, message: string) {
+  async sendMessage(token: string, peer: string, message: string, replyTo?: number) {
     const session = this.active.get(token);
     if (!session || session.expiresAt < Date.now()) throw new Error("Session expired");
     const entity = session.peers.get(peer);
     if (!entity) throw new Error("Unknown peer; refresh dialogs first");
-    await session.client.sendMessage(entity, { message });
+    await session.client.sendMessage(entity, { message, ...(replyTo ? { replyTo } : {}) });
   }
 
   private requireSession(token: string) {
