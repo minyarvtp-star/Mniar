@@ -1,0 +1,76 @@
+import { useEffect, useMemo, useState } from "react";
+import { Search, Settings2, MessageCircle, Send, Paperclip, Smile, ShieldCheck, Smartphone, ArrowLeft, LogOut, RefreshCw, LockKeyhole, Sparkles } from "lucide-react";
+
+const API = import.meta.env.VITE_API_URL || "";
+type Dialog = { id: string; title: string; unreadCount: number; lastMessage: string; date: string | null };
+type User = { id: string; firstName: string; username?: string };
+
+export default function App() {
+  const [phone, setPhone] = useState("");
+  const [code, setCode] = useState("");
+  const [challenge, setChallenge] = useState("");
+  const [token, setToken] = useState(sessionStorage.getItem("munyar_session") || "");
+  const [user, setUser] = useState<User | null>(null);
+  const [dialogs, setDialogs] = useState<Dialog[]>([]);
+  const [selected, setSelected] = useState<Dialog | null>(null);
+  const [message, setMessage] = useState("");
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("جارٍ الاتصال بالخادم...");
+  const [busy, setBusy] = useState(false);
+  const [config, setConfig] = useState<{ telegramConfigured: boolean } | null>(null);
+  const [error, setError] = useState("");
+
+  const headers = useMemo(() => ({ "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }), [token]);
+
+  async function loadConfig() {
+    try {
+      const [health, cfg] = await Promise.all([fetch(`${API}/health`), fetch(`${API}/api/config`)]);
+      if (!health.ok || !cfg.ok) throw new Error();
+      setConfig(await cfg.json()); setStatus("الخادم متصل");
+    } catch { setStatus("بانتظار تشغيل الخادم"); }
+  }
+  async function loadDialogs(t = token) {
+    const response = await fetch(`${API}/api/dialogs`, { headers: { Authorization: `Bearer ${t}` } });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "تعذر تحميل المحادثات");
+    setDialogs(data.dialogs);
+  }
+  useEffect(() => { void loadConfig(); }, []);
+  useEffect(() => { if (token) { void fetch(`${API}/api/me`, { headers }).then(r => r.ok ? r.json() : Promise.reject()).then(d => { setUser(d.user); return loadDialogs(); }).catch(() => logout()); } }, [token]);
+
+  async function requestCode(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setError("");
+    try {
+      const r = await fetch(`${API}/api/auth/code`, { method: "POST", headers, body: JSON.stringify({ phone }) });
+      const d = await r.json(); if (!r.ok) throw new Error(d.error);
+      setChallenge(d.challengeId);
+    } catch (e) { setError(e instanceof Error ? e.message : "حدث خطأ"); }
+    finally { setBusy(false); }
+  }
+  async function verify(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setError("");
+    try {
+      const r = await fetch(`${API}/api/auth/verify`, { method: "POST", headers, body: JSON.stringify({ challengeId: challenge, code }) });
+      const d = await r.json(); if (!r.ok && r.status !== 202) throw new Error(d.error);
+      if (d.passwordRequired) throw new Error("حسابك مفعّل عليه التحقق بخطوتين؛ دعم إدخال كلمة المرور سيضاف في تحديث تسجيل الدخول.");
+      sessionStorage.setItem("munyar_session", d.sessionToken); setToken(d.sessionToken); setUser(d.user);
+    } catch (e) { setError(e instanceof Error ? e.message : "فشل التحقق"); }
+    finally { setBusy(false); }
+  }
+  function logout() { sessionStorage.removeItem("munyar_session"); setToken(""); setUser(null); setDialogs([]); setSelected(null); }
+  async function send(e: React.FormEvent) {
+    e.preventDefault(); if (!selected || !message.trim()) return;
+    setBusy(true); setError("");
+    try {
+      const r = await fetch(`${API}/api/messages`, { method: "POST", headers, body: JSON.stringify({ peer: selected.id, message }) });
+      const d = await r.json(); if (!r.ok) throw new Error(d.error);
+      setMessage(""); await loadDialogs();
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر إرسال الرسالة"); }
+    finally { setBusy(false); }
+  }
+  const filtered = dialogs.filter(d => d.title.toLowerCase().includes(search.toLowerCase()));
+
+  if (!token || !user) return <main className="auth-page"><div className="auth-glow" /><nav className="top-brand"><div className="brand-mark"><MessageCircle size={22}/></div><span>MUNYAR <b>TELEGRAM</b></span><span className="status"><i/> {status}</span></nav><section className="auth-card"><div className="eyebrow"><Sparkles size={14}/> YOUR PRIVATE SPACE</div><div className="hero-mark"><MessageCircle size={34}/><span className="orbit"/></div><h1>كل محادثاتك،<br/><em>بتجربة مختلفة.</em></h1><p className="sub">واجهة جديدة للمراسلة، بسيطة وأنيقة، مع اتصال مباشر بخدمات Telegram.</p><div className="secure-note"><ShieldCheck size={17}/><span>اتصال آمن عبر خادم MUNYAR</span><span className="dot-sep"/> <LockKeyhole size={15}/><span>لا نطلب كلمة مرور Telegram</span></div>{!challenge ? <form onSubmit={requestCode} className="login-form"><label>رقم الهاتف مع رمز الدولة</label><div className="phone-field"><Smartphone size={18}/><input value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+962 7X XXX XXXX" autoComplete="tel" required/></div><button disabled={busy || !config?.telegramConfigured}>{busy ? "جارٍ الإرسال..." : "إرسال رمز التحقق"} <ArrowLeft size={18}/></button>{!config?.telegramConfigured && <small>الخادم يحتاج إعداد TELEGRAM_API_ID و TELEGRAM_API_HASH في متغيرات البيئة.</small>}</form> : <form onSubmit={verify} className="login-form"><label>رمز التحقق المرسل من Telegram</label><input className="code-input" value={code} onChange={e=>setCode(e.target.value)} placeholder="— — — — —" inputMode="numeric" autoComplete="one-time-code" required/><button disabled={busy}>{busy ? "جارٍ التحقق..." : "تأكيد الدخول"} <ArrowLeft size={18}/></button></form>}{error && <div className="error">{error}</div>}<div className="auth-foot">MUNYAR TELEGRAM <span>•</span> BUILT FOR CONNECTION</div></section><footer>© 2026 MUNYAR. تجربة مراسلة بهوية مستقلة.</footer></main>;
+
+  return <main className="app-shell"><aside className={selected ? "sidebar mobile-hidden" : "sidebar"}><header className="side-head"><div className="brand-mark small"><MessageCircle size={18}/></div><div><strong>MUNYAR <b>TELEGRAM</b></strong><small>مساحة تواصلك</small></div><button className="icon-btn" aria-label="الإعدادات"><Settings2 size={19}/></button></header><div className="profile-strip"><div className="avatar">{user.firstName.slice(0,1)}</div><div className="profile-copy"><strong>{user.firstName}</strong><small>@{user.username || "telegram_user"}</small></div><button className="icon-btn" onClick={logout} title="تسجيل الخروج"><LogOut size={17}/></button></div><div className="search-box"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="ابحث في المحادثات"/></div><div className="list-title"><span>الرسائل</span><button onClick={()=>loadDialogs()} className="icon-btn" title="تحديث"><RefreshCw size={16}/></button></div><div className="dialog-list">{filtered.map(d=><button key={d.id} className={selected?.id===d.id?"dialog active":"dialog"} onClick={()=>setSelected(d)}><div className="avatar">{d.title.slice(0,1)}</div><div className="dialog-info"><strong>{d.title}</strong><p>{d.lastMessage || "ابدأ محادثتك الآن"}</p></div>{d.unreadCount>0 && <span className="unread">{d.unreadCount}</span>}</button>)}{!filtered.length && <div className="empty-list"><MessageCircle size={26}/><p>لا توجد محادثات لعرضها</p></div>}</div><div className="side-bottom"><ShieldCheck size={15}/> اتصال مباشر عبر Telegram</div></aside><section className={selected ? "chat-panel" : "chat-panel desktop-empty"}>{selected ? <><header className="chat-head"><button className="icon-btn back-btn" onClick={()=>setSelected(null)}><ArrowLeft/></button><div className="avatar">{selected.title.slice(0,1)}</div><div><strong>{selected.title}</strong><small>محادثة عبر Telegram</small></div></header><div className="chat-content"><div className="chat-placeholder"><div className="placeholder-icon"><MessageCircle size={30}/></div><h2>أهلاً بك في محادثتك</h2><p>أرسل رسالة للبدء. ستتم عملية الإرسال عبر حساب Telegram المتصل.</p></div></div><form className="composer" onSubmit={send}><button type="button" className="icon-btn"><Paperclip size={19}/></button><input value={message} onChange={e=>setMessage(e.target.value)} placeholder="اكتب رسالتك هنا..." /><button type="button" className="icon-btn"><Smile size={19}/></button><button className="send-btn" disabled={busy || !message.trim()}><Send size={18}/></button></form></> : <div className="welcome"><div className="welcome-art"><MessageCircle size={42}/><span/></div><h2>مساحتك تبدأ من هنا</h2><p>اختر محادثة من القائمة لعرضها،<br/> أو ابدأ تواصلك بكل بساطة.</p><div className="welcome-line"><span/> MUNYAR MESSENGER <span/></div></div>}</section>{error && <div className="toast">{error}</div>}</main>;
+}
