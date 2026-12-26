@@ -27,8 +27,7 @@ await app.register(cors, { origin: (origin, callback) => {
 await app.register(rateLimit, { max: 60, timeWindow: "1 minute" });
 await app.register(staticPlugin, {
   root: fileURLToPath(new URL("../../web/dist", import.meta.url)),
-  prefix: "/",
-  wildcard: false
+  prefix: "/"
 });
 
 app.get("/health", async () => ({ ok: true, service: "munyar-telegram-api", timestamp: new Date().toISOString() }));
