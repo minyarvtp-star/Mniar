@@ -95,7 +95,22 @@ export class TelegramGateway {
     return messages.map((item: any) => ({
       id: String(item.id), text: item.message ?? "", outgoing: Boolean(item.out),
       date: item.date ? new Date(Number(item.date) * 1000).toISOString() : null
-    })).filter((item: any) => item.text);
+      hasMedia: Boolean(item.media), mediaType: item.photo ? "photo" : item.media?.document?.mimeType ?? null\n    })).filter((item: any) => item.text || item.hasMedia);
+  }
+
+
+  async getMedia(token: string, peer: string, messageId: string) {
+    const session = this.active.get(token);
+    if (!session || session.expiresAt < Date.now()) throw new Error("Session expired");
+    const entity = session.peers.get(peer);
+    if (!entity) throw new Error("Unknown peer; refresh dialogs first");
+    const items: any = await session.client.getMessages(entity, { ids: [Number(messageId)] });
+    const message = Array.isArray(items) ? items[0] : items;
+    if (!message?.media) throw new Error("Message has no media");
+    const data = await session.client.downloadMedia(message, {}) as Buffer | undefined;
+    if (!data) throw new Error("Media download failed");
+    const mimeType = message.media?.document?.mimeType || "image/jpeg";
+    return { data, mimeType };
   }
 
   async sendMedia(token: string, peer: string, file: Buffer, fileName: string, mimeType: string, caption = "") {
