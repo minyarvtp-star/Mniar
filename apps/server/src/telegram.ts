@@ -169,7 +169,7 @@ export class TelegramGateway {
 
   async markRead(token: string, peer: string, maxId?: number) {
     const { session, entity } = this.requirePeer(token, peer);
-    await session.client.markAsRead(entity, maxId ? { maxId } : {});
+    await session.client.markAsRead(entity, maxId);
   }
 
   async setTyping(token: string, peer: string) {
@@ -216,7 +216,7 @@ export class TelegramGateway {
 
   async getContacts(token: string) {
     const session = this.requireSession(token);
-    const result: any = await session.client.invoke(new Api.contacts.GetContacts({ hash: BigInt(0) }));
+    const result: any = await session.client.invoke(new Api.contacts.GetContacts({ hash: 0 as any }));
     return (result.users ?? []).map((u: any) => ({
       id: String(u.id), firstName: u.firstName ?? "", lastName: u.lastName ?? "",
       username: u.username ?? null, phone: u.phone ?? null
