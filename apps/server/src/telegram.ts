@@ -86,17 +86,17 @@ export class TelegramGateway {
   }
 
 
-  async getMessages(token: string, peer: string) {
+  async getMessages(token: string, peer: string, limit = 50, offsetId?: number) {
     const session = this.active.get(token);
     if (!session || session.expiresAt < Date.now()) throw new Error("Session expired");
     const entity = session.peers.get(peer);
     if (!entity) throw new Error("Unknown peer; refresh dialogs first");
-    const messages = await session.client.getMessages(entity, { limit: 50 });
+    const messages = await session.client.getMessages(entity, { limit, ...(offsetId ? { offsetId } : {}) });
     return messages.map((item: any) => ({
       id: String(item.id), text: item.message ?? "", outgoing: Boolean(item.out),
       date: item.date ? new Date(Number(item.date) * 1000).toISOString() : null,
       hasMedia: Boolean(item.media), mediaType: item.photo ? "photo" : item.media?.document?.mimeType ?? null
-    })).filter((item: any) => item.text || item.hasMedia);
+    })).filter((item: any) => item.text || item.hasMedia).reverse();
   }
 
 
