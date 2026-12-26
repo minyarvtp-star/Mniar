@@ -89,7 +89,7 @@ export class TelegramGateway {
     await session.client.sendMessage(entity, { message });
   }
 
-  async closeAll() {
+  async logout(token: string) {\n    const session = this.active.get(token);\n    if (!session) return;\n    this.active.delete(token);\n    await session.client.disconnect().catch(() => undefined);\n  }\n\n  async closeAll() {
     for (const item of this.pending.values()) await item.client.disconnect().catch(() => undefined);
     for (const item of this.active.values()) await item.client.disconnect().catch(() => undefined);
     this.pending.clear(); this.active.clear();
