@@ -77,7 +77,7 @@ export class TelegramGateway {
     const messages = await session.client.getMessages(entity, { limit: 50 });
     return messages.map((item: any) => ({
       id: String(item.id), text: item.message ?? "", outgoing: Boolean(item.out),
-      date: item.date instanceof Date ? item.date.toISOString() : null
+      date: item.date ? new Date(Number(item.date) * 1000).toISOString() : null
     })).filter((item: any) => item.text);
   }
 
