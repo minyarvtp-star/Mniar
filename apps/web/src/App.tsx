@@ -62,7 +62,7 @@ export default function App() {
     } catch (e) { setError(e instanceof Error ? e.message : "فشل التحقق"); }
     finally { setBusy(false); }
   }
-  function logout() { sessionStorage.removeItem("munyar_session"); setToken(""); setUser(null); setDialogs([]); setSelected(null); }
+  async function logout() { try { await fetch(`${API}/api/auth/logout`, { method: "POST", headers }); } finally { sessionStorage.removeItem("munyar_session"); setToken(""); setUser(null); setDialogs([]); setSelected(null); } }
   async function send(e: React.FormEvent) {
     e.preventDefault(); if (!selected || !message.trim()) return;
     setBusy(true); setError("");
