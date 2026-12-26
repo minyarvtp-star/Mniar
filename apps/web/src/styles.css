@@ -43,3 +43,7 @@ button,input{touch-action:manipulation}
   .auth-page footer{padding-top:12px}
 }
 @media(min-width:701px){.sidebar{height:100dvh}.chat-panel{height:100dvh}}
+
+.message-media{display:block;width:min(100%,360px);max-height:420px;object-fit:contain;border-radius:12px;margin-top:7px;background:#0c101a}
+.bubble:has(.message-media){padding:8px;max-width:min(86%,390px)}
+@media(max-width:700px){.message-media{max-height:360px;width:min(100%,300px)}}
