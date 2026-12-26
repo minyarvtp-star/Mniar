@@ -69,7 +69,10 @@ export default function App() {
     return () => { alive = false; window.clearInterval(timer); };
   }, [token]);
   useEffect(() => {
-    if (!token || !selected) { setMessages([]); return; }
+    if (!token || !selected) { setMessages([]); setHasMoreMessages(false); return; }
+    setMessages([]);
+    setHasMoreMessages(false);
+    stickToBottom.current = true;
     let alive = true;
     let refreshing = false;
     const refreshMessages = async () => {
@@ -80,10 +83,13 @@ export default function App() {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "تعذر تحميل الرسائل");
         if (alive) {
-          setHasMoreMessages(data.messages.length === 50);
+          setHasMoreMessages(current => current || data.messages.length === 50);
           setMessages(current => {
-            const same = current.length === data.messages.length && current.every((item, index) => item.id === data.messages[index]?.id && item.text === data.messages[index]?.text);
-            return same ? current : data.messages;
+            const recentIds = new Set((data.messages as ChatMessage[]).map(item => item.id));
+            const older = current.filter(item => !recentIds.has(item.id) && !item.id.startsWith("pending-"));
+            const tail = current.slice(-data.messages.length);
+            const sameTail = tail.length === data.messages.length && tail.every((item, index) => item.id === data.messages[index]?.id && item.text === data.messages[index]?.text);
+            return sameTail ? current : [...older, ...(data.messages as ChatMessage[])];
           });
           const latestIncoming = [...data.messages].reverse().find((item: ChatMessage) => !item.outgoing);
           if (latestIncoming) void fetch(`${API}/api/messages/read`, { method: "POST", headers, body: JSON.stringify({ peer: selected.id, messageId: Number(latestIncoming.id) }) });
@@ -187,7 +193,14 @@ export default function App() {
       void loadDialogs().catch(() => undefined);
       void fetch(`${API}/api/messages/${encodeURIComponent(peer)}?limit=50`, { headers })
         .then(async history => history.ok ? history.json() : null)
-        .then(data => { if (data?.messages) { setMessages(data.messages); setHasMoreMessages(data.messages.length === 50); } })
+        .then(data => { if (data?.messages) {
+          setMessages(current => {
+            const recentIds = new Set((data.messages as ChatMessage[]).map(item => item.id));
+            const older = current.filter(item => !recentIds.has(item.id) && !item.id.startsWith("pending-"));
+            return [...older, ...(data.messages as ChatMessage[])];
+          });
+          setHasMoreMessages(current => current || data.messages.length === 50);
+        } })
         .catch(() => undefined);
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر إرسال الرسالة"); }
     finally { setBusy(false); }
