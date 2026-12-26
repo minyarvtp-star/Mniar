@@ -63,7 +63,6 @@ export class TelegramGateway {
         id: dialogId, title: dialog.title ?? "محادثة",
         unreadCount: dialog.unreadCount ?? 0,
         lastMessage: dialog.message?.message ?? "",
-        date: dialog.date ? new Date(dialog.date * 1000).toISOString() : null
       });
     }
     return dialogs;
