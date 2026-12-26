@@ -25,7 +25,10 @@ export default function App() {
   const [config, setConfig] = useState<{ telegramConfigured: boolean } | null>(null);
   const [error, setError] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);\n  const [contactQuery, setContactQuery] = useState("");\n  const [contactResults, setContactResults] = useState<Array<{id:string;firstName:string;lastName:string;username?:string|null;phone?:string|null}>>([]);\n  const [showContacts, setShowContacts] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [contactQuery, setContactQuery] = useState("");
+  const [contactResults, setContactResults] = useState<Array<{id:string;firstName:string;lastName:string;username?:string|null;phone?:string|null}>>([]);
+  const [showContacts, setShowContacts] = useState(false);
 
   const headers = useMemo(() => ({ "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }), [token]);
   const mediaKey = messages.filter(item => item.hasMedia).map(item => item.id).join(",");
