@@ -113,7 +113,7 @@ app.post<{ Headers: { authorization?: string }; Body: { peer: string; message: s
 
 
 app.post<{ Headers: { authorization?: string }; Body: { peer: string; fileName: string; mimeType: string; data: string; caption?: string } }>("/api/media", async (request, reply) => {
-  const token = request.headers.authorization?.replace(/^Bearer\\s+/i, "");
+  const token = request.headers.authorization?.replace(/^Bearer\s+/i, "");
   const body = z.object({
     peer: z.string().min(1).max(128),
     fileName: z.string().trim().min(1).max(180),
@@ -133,7 +133,8 @@ app.post<{ Headers: { authorization?: string }; Body: { peer: string; fileName: 
     return reply.code(502).send({ error: "تعذر إرسال الملف عبر Telegram." });
   }
 });
-\napp.setNotFoundHandler((request, reply) => {
+
+app.setNotFoundHandler((request, reply) => {
   if (request.method === "GET" && !request.url.startsWith("/api/") && !request.url.startsWith("/health")) {
     return reply.sendFile("index.html");
   }
