@@ -3,6 +3,8 @@ import Fastify from "fastify";
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
+import staticPlugin from "@fastify/static";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { TelegramGateway } from "./telegram.js";
 
@@ -20,6 +22,11 @@ const telegram = new TelegramGateway(env.SESSION_TTL_MINUTES * 60_000);
 await app.register(helmet);
 await app.register(cors, { origin: env.WEB_ORIGIN.split(",").map((v) => v.trim()), credentials: true });
 await app.register(rateLimit, { max: 60, timeWindow: "1 minute" });
+await app.register(staticPlugin, {
+  root: fileURLToPath(new URL("../../web/dist", import.meta.url)),
+  prefix: "/",
+  wildcard: false
+});
 
 app.get("/health", async () => ({ ok: true, service: "munyar-telegram-api", timestamp: new Date().toISOString() }));
 app.get("/api/config", async () => ({
@@ -77,6 +84,13 @@ app.post<{ Headers: { authorization?: string }; Body: { peer: string; message: s
   if (!body.success) return reply.code(400).send({ error: "نص الرسالة غير صالح." });
   try { await telegram.sendMessage(token, body.data.peer, body.data.message); return { ok: true }; }
   catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر إرسال الرسالة." }); }
+});
+
+app.setNotFoundHandler((request, reply) => {
+  if (request.method === "GET" && !request.url.startsWith("/api/") && !request.url.startsWith("/health")) {
+    return reply.sendFile("index.html");
+  }
+  return reply.code(404).send({ error: "Not found" });
 });
 
 app.addHook("onClose", async () => telegram.closeAll());
