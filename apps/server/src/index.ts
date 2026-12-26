@@ -11,8 +11,8 @@ import { TelegramGateway } from "./telegram.js";
 const envSchema = z.object({
   PORT: z.coerce.number().default(8080),
   WEB_ORIGIN: z.string().default("http://localhost:5173"),
-  TELEGRAM_API_ID: z.coerce.number().int().positive().optional(),
-  TELEGRAM_API_HASH: z.string().min(10).optional(),
+  TELEGRAM_API_ID: z.preprocess((v) => v === "" ? undefined : v, z.coerce.number().int().positive().optional()),
+  TELEGRAM_API_HASH: z.preprocess((v) => v === "" ? undefined : v, z.string().min(10).optional()),
   SESSION_TTL_MINUTES: z.coerce.number().min(5).max(120).default(30)
 });
 const env = envSchema.parse(process.env);
