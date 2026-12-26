@@ -20,7 +20,10 @@ const app = Fastify({ logger: true, bodyLimit: 32_768, trustProxy: true });
 const telegram = new TelegramGateway(env.SESSION_TTL_MINUTES * 60_000);
 
 await app.register(helmet);
-await app.register(cors, { origin: env.WEB_ORIGIN.split(",").map((v) => v.trim()), credentials: true });
+await app.register(cors, { origin: (origin, callback) => {
+  const allowed = !origin || env.WEB_ORIGIN.split(",").map((v) => v.trim()).includes(origin) || origin === process.env.RENDER_EXTERNAL_URL;
+  callback(null, allowed);
+}, credentials: true });
 await app.register(rateLimit, { max: 60, timeWindow: "1 minute" });
 await app.register(staticPlugin, {
   root: fileURLToPath(new URL("../../web/dist", import.meta.url)),
