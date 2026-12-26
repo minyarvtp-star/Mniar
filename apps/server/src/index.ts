@@ -32,20 +32,20 @@ await app.register(cors, { origin: (origin, callback) => {
   const allowed = !origin || env.WEB_ORIGIN.split(",").map((v) => v.trim()).includes(origin) || origin === process.env.RENDER_EXTERNAL_URL;
   callback(null, allowed);
 }, credentials: true });
-await app.register(rateLimit, { max: 60, timeWindow: "1 minute" });
+await app.register(rateLimit, { max: 180, timeWindow: "1 minute" });
 await app.register(staticPlugin, {
   root: fileURLToPath(new URL("../../web/dist", import.meta.url)),
   prefix: "/"
 });
 
-app.get("/health", async () => ({ ok: true, service: "munyar-telegram-api", timestamp: new Date().toISOString() }));
+app.get("/health", { config: { rateLimit: false } }, async () => ({ ok: true, service: "munyar-telegram-api", timestamp: new Date().toISOString() }));
 app.get("/api/config", async () => ({
   telegramConfigured: Boolean(env.TELEGRAM_API_ID && env.TELEGRAM_API_HASH),
   mode: "telegram-mtproto",
   sessionPersistenceEnabled: Boolean(sessionStore)
 }));
 
-app.post<{ Body: { phone: string } }>("/api/auth/code", async (request, reply) => {
+app.post<{ Body: { phone: string } }>("/api/auth/code", { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } }, async (request, reply) => {
   const body = z.object({ phone: z.string().trim().min(5).max(24) }).safeParse(request.body);
   if (!body.success) return reply.code(400).send({ error: "أدخل رقم هاتف صحيحاً مع رمز الدولة." });
   if (!env.TELEGRAM_API_ID || !env.TELEGRAM_API_HASH) return reply.code(503).send({ error: "إعدادات Telegram API غير مكتملة على الخادم." });
@@ -58,7 +58,7 @@ app.post<{ Body: { phone: string } }>("/api/auth/code", async (request, reply) =
   }
 });
 
-app.post<{ Body: { challengeId: string; code: string; password?: string } }>("/api/auth/verify", async (request, reply) => {
+app.post<{ Body: { challengeId: string; code: string; password?: string } }>("/api/auth/verify", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (request, reply) => {
   const body = z.object({
     challengeId: z.string().uuid(), code: z.string().trim().min(3).max(12),
     password: z.string().max(256).optional()
