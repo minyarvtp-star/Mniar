@@ -103,7 +103,7 @@ export class TelegramGateway {
     if (!session || session.expiresAt < Date.now()) throw new Error("Session expired");
     const entity = session.peers.get(peer);
     if (!entity) throw new Error("Unknown peer; refresh dialogs first");
-    await session.client.sendFile(entity, { file, fileName, caption, forceDocument: !mimeType.startsWith("image/") });
+    await session.client.sendFile(entity, { file, caption, forceDocument: !mimeType.startsWith("image/") });
   }
 
   async sendMessage(token: string, peer: string, message: string) {
