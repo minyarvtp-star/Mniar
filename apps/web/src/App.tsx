@@ -152,7 +152,7 @@ export default function App() {
         const older = (data.messages as ChatMessage[]).filter(item => !known.has(item.id));
         return [...older, ...current];
       });
-      setHasMore(data.messages.length === 50);
+      setHasMoreMessages(data.messages.length === 50);
       requestAnimationFrame(() => {
         if (list) list.scrollTop += list.scrollHeight - previousHeight;
       });
