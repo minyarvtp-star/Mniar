@@ -1,0 +1,81 @@
+import { randomUUID } from "node:crypto";
+import { TelegramClient } from "telegram";
+import { StringSession } from "telegram/sessions/index.js";
+import input from "input";
+
+type Pending = { client: TelegramClient; phone: string; phoneCodeHash: string; expiresAt: number };
+type Active = { client: TelegramClient; user: { id: string; firstName: string; username?: string }; expiresAt: number };
+
+export class TelegramGateway {
+  private pending = new Map<string, Pending>();
+  private active = new Map<string, Active>();
+  constructor(private readonly ttlMs: number) {}
+
+  async requestCode(phone: string, apiId: number, apiHash: string) {
+    const client = new TelegramClient(new StringSession(""), apiId, apiHash, { connectionRetries: 3 });
+    await client.connect();
+    const sent = await client.sendCode({ apiId, apiHash }, phone);
+    const challengeId = randomUUID();
+    this.pending.set(challengeId, { client, phone, phoneCodeHash: sent.phoneCodeHash, expiresAt: Date.now() + this.ttlMs });
+    return { challengeId };
+  }
+
+  async verify(challengeId: string, code: string, password?: string) {
+    const item = this.pending.get(challengeId);
+    if (!item || item.expiresAt < Date.now()) throw new Error("Challenge expired");
+    try {
+      await item.client.signIn({ phoneNumber: item.phone, phoneCodeHash: item.phoneCodeHash, phoneCode: code });
+    } catch (error: any) {
+      if (error?.errorMessage === "SESSION_PASSWORD_NEEDED") {
+        if (!password) return { passwordNeeded: true as const };
+        await item.client.signInWithPassword(
+          { apiId: Number(process.env.TELEGRAM_API_ID), apiHash: process.env.TELEGRAM_API_HASH! },
+          { password: async () => password, onError: async (e) => { throw e; } }
+        );
+      } else throw error;
+    }
+    const me: any = await item.client.getMe();
+    const sessionToken = randomUUID();
+    this.active.set(sessionToken, {
+      client: item.client,
+      user: { id: String(me.id), firstName: me.firstName ?? "Telegram user", username: me.username },
+      expiresAt: Date.now() + this.ttlMs
+    });
+    this.pending.delete(challengeId);
+    return { passwordNeeded: false as const, sessionToken, user: this.active.get(sessionToken)!.user };
+  }
+
+  getUser(token: string) {
+    const session = this.active.get(token);
+    if (!session || session.expiresAt < Date.now()) { this.active.delete(token); return null; }
+    session.expiresAt = Date.now() + this.ttlMs;
+    return session.user;
+  }
+
+  async getDialogs(token: string) {
+    const session = this.active.get(token);
+    if (!session || session.expiresAt < Date.now()) throw new Error("Session expired");
+    const dialogs: any[] = [];
+    for await (const dialog of session.client.iterDialogs({ limit: 50 })) {
+      dialogs.push({
+        id: String(dialog.id), title: dialog.title ?? "محادثة",
+        unreadCount: dialog.unreadCount ?? 0,
+        lastMessage: dialog.message?.message ?? "",
+        date: dialog.date ? new Date(dialog.date * 1000).toISOString() : null
+      });
+    }
+    return dialogs;
+  }
+
+  async sendMessage(token: string, peer: string, message: string) {
+    const session = this.active.get(token);
+    if (!session || session.expiresAt < Date.now()) throw new Error("Session expired");
+    await session.client.sendMessage(peer, { message });
+  }
+
+  async closeAll() {
+    for (const item of this.pending.values()) await item.client.disconnect().catch(() => undefined);
+    for (const item of this.active.values()) await item.client.disconnect().catch(() => undefined);
+    this.pending.clear(); this.active.clear();
+  }
+}
