@@ -81,7 +81,7 @@ app.get<{ Headers: { authorization?: string } }>("/api/dialogs", async (request,
 
 
 app.get<{ Headers: { authorization?: string }; Params: { peer: string } }>("/api/messages/:peer", async (request, reply) => {
-  const token = request.headers.authorization?.replace(/^Bearer\\s+/i, "");
+  const token = request.headers.authorization?.replace(/^Bearer\s+/i, "");
   if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
   try { return { messages: await telegram.getMessages(token, request.params.peer) }; }
   catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر تحميل الرسائل." }); }
