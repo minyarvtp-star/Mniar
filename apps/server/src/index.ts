@@ -7,17 +7,25 @@ import staticPlugin from "@fastify/static";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { TelegramGateway } from "./telegram.js";
+import { SessionStore } from "./session-store.js";
 
 const envSchema = z.object({
   PORT: z.coerce.number().default(8080),
   WEB_ORIGIN: z.string().default("http://localhost:5173"),
   TELEGRAM_API_ID: z.preprocess((v) => v === "" ? undefined : v, z.coerce.number().int().positive().optional()),
   TELEGRAM_API_HASH: z.preprocess((v) => v === "" ? undefined : v, z.string().min(10).optional()),
-  SESSION_TTL_MINUTES: z.coerce.number().min(5).max(120).default(30)
+  SESSION_TTL_MINUTES: z.coerce.number().min(5).max(43200).default(43200),
+  DATABASE_URL: z.string().url().optional(),
+  SESSION_ENCRYPTION_KEY: z.string().optional()
 });
 const env = envSchema.parse(process.env);
 const app = Fastify({ logger: true, bodyLimit: 32_768, trustProxy: true });
-const telegram = new TelegramGateway(env.SESSION_TTL_MINUTES * 60_000);
+const sessionStore = env.DATABASE_URL && env.SESSION_ENCRYPTION_KEY
+  ? new SessionStore(env.DATABASE_URL, env.SESSION_ENCRYPTION_KEY)
+  : undefined;
+const telegram = new TelegramGateway(env.SESSION_TTL_MINUTES * 60_000, env.TELEGRAM_API_ID, env.TELEGRAM_API_HASH, sessionStore);
+if (sessionStore) await telegram.initialize();
+else app.log.warn("Persistent Telegram sessions are disabled: DATABASE_URL and SESSION_ENCRYPTION_KEY are required.");
 
 await app.register(helmet);
 await app.register(cors, { origin: (origin, callback) => {
@@ -33,7 +41,8 @@ await app.register(staticPlugin, {
 app.get("/health", async () => ({ ok: true, service: "munyar-telegram-api", timestamp: new Date().toISOString() }));
 app.get("/api/config", async () => ({
   telegramConfigured: Boolean(env.TELEGRAM_API_ID && env.TELEGRAM_API_HASH),
-  mode: "telegram-mtproto"
+  mode: "telegram-mtproto",
+  sessionPersistenceEnabled: Boolean(sessionStore)
 }));
 
 app.post<{ Body: { phone: string } }>("/api/auth/code", async (request, reply) => {
