@@ -112,6 +112,20 @@ app.post<{ Headers: { authorization?: string }; Body: { peer: string; message: s
 });
 
 
+
+app.get<{ Headers: { authorization?: string }; Params: { peer: string; messageId: string } }>("/api/media/:peer/:messageId", async (request, reply) => {
+  const token = request.headers.authorization?.replace(/^Bearer\s+/i, "");
+  if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
+  if (!/^\\d+$/.test(request.params.messageId)) return reply.code(400).send({ error: "معرّف الرسالة غير صالح." });
+  try {
+    const media = await telegram.getMedia(token, request.params.peer, request.params.messageId);
+    return reply.type(media.mimeType).header("Cache-Control", "private, no-store").send(media.data);
+  } catch (error) {
+    request.log.error(error);
+    return reply.code(404).send({ error: "تعذر تحميل الوسائط." });
+  }
+});
+
 app.post<{ Headers: { authorization?: string }; Body: { peer: string; fileName: string; mimeType: string; data: string; caption?: string } }>("/api/media", async (request, reply) => {
   const token = request.headers.authorization?.replace(/^Bearer\s+/i, "");
   const body = z.object({
