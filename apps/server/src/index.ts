@@ -65,6 +65,12 @@ app.post<{ Body: { challengeId: string; code: string; password?: string } }>("/a
   }
 });
 
+app.post<{ Headers: { authorization?: string } }>("/api/auth/logout", async (request, reply) => {
+  const token = request.headers.authorization?.replace(/^Bearer\s+/i, "");
+  if (token) await telegram.logout(token);
+  return { ok: true };
+});
+
 app.get<{ Headers: { authorization?: string } }>("/api/me", async (request, reply) => {
   const token = request.headers.authorization?.replace(/^Bearer\s+/i, "");
   const user = token ? telegram.getUser(token) : null;
