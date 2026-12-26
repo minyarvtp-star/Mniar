@@ -149,7 +149,7 @@ app.post<{ Headers: { authorization?: string }; Body: { peer: string; fileName: 
 });
 
 const authToken = (request: { headers: { authorization?: string } }) =>
-  request.headers.authorization?.replace(/^Bearer\\s+/i, "");
+  request.headers.authorization?.replace(/^Bearer\s+/i, "");
 
 app.get<{ Headers: { authorization?: string } }>("/api/contacts", async (request, reply) => {
   const token = authToken(request);
