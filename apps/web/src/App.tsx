@@ -12,7 +12,7 @@ export default function App() {
   const [twoFaPassword, setTwoFaPassword] = useState("");
   const [twoFa, setTwoFa] = useState(false);
   const [challenge, setChallenge] = useState("");
-  const [token, setToken] = useState(sessionStorage.getItem("munyar_session") || "");
+  const [token, setToken] = useState(localStorage.getItem("munyar_session") || "");
   const [user, setUser] = useState<User | null>(null);
   const [dialogs, setDialogs] = useState<Dialog[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -88,11 +88,11 @@ export default function App() {
       const r = await fetch(`${API}/api/auth/verify`, { method: "POST", headers, body: JSON.stringify({ challengeId: challenge, code, ...(twoFa ? { password: twoFaPassword } : {}) }) });
       const d = await r.json(); if (!r.ok && r.status !== 202) throw new Error(d.error);
       if (d.passwordRequired) { setTwoFa(true); setError("أدخل كلمة مرور التحقق بخطوتين لحسابك."); return; }
-      sessionStorage.setItem("munyar_session", d.sessionToken); setToken(d.sessionToken); setUser(d.user);
+      localStorage.setItem("munyar_session", d.sessionToken); setToken(d.sessionToken); setUser(d.user);
     } catch (e) { setError(e instanceof Error ? e.message : "فشل التحقق"); }
     finally { setBusy(false); }
   }
-  async function logout() { try { await fetch(`${API}/api/auth/logout`, { method: "POST", headers }); } finally { sessionStorage.removeItem("munyar_session"); setToken(""); setUser(null); setDialogs([]); setSelected(null); } }
+  async function logout() { try { await fetch(`${API}/api/auth/logout`, { method: "POST", headers }); } finally { localStorage.removeItem("munyar_session"); setToken(""); setUser(null); setDialogs([]); setSelected(null); } }
   async function send(e: React.FormEvent) {
     e.preventDefault(); if (!selected || !message.trim()) return;
     setBusy(true); setError("");
