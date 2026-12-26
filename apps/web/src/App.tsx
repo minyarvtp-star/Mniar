@@ -71,7 +71,10 @@ export default function App() {
   useEffect(() => {
     if (!token || !selected) { setMessages([]); return; }
     let alive = true;
+    let refreshing = false;
     const refreshMessages = async () => {
+      if (!alive || refreshing || document.visibilityState !== "visible") return;
+      refreshing = true;
       try {
         const response = await fetch(`${API}/api/messages/${encodeURIComponent(selected.id)}?limit=50`, { headers });
         const data = await response.json();
@@ -87,12 +90,16 @@ export default function App() {
         }
       } catch (e) {
         if (alive) setError(e instanceof Error ? e.message : "تعذر تحميل الرسائل");
+      } finally {
+        refreshing = false;
       }
     };
+    const onVisibilityChange = () => { if (document.visibilityState === "visible") void refreshMessages(); };
+    document.addEventListener("visibilitychange", onVisibilityChange);
     stickToBottom.current = true;
     void refreshMessages();
     const timer = window.setInterval(() => { void refreshMessages(); }, 3000);
-    return () => { alive = false; window.clearInterval(timer); };
+    return () => { alive = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisibilityChange); };
   }, [selected?.id, token]);
 
 
