@@ -248,6 +248,49 @@ app.post<{ Headers: { authorization?: string }; Body: { title: string; about?: s
   catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر إنشاء القناة." }); }
 });
 
+app.get<{ Headers: { authorization?: string }; Params: { peer: string }; Querystring: { q?: string } }>("/api/messages/:peer/search", async (request, reply) => {
+  const token = authToken(request);
+  const q = (request.query.q ?? "").trim();
+  if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
+  if (q.length < 2 || q.length > 200) return reply.code(400).send({ error: "أدخل حرفين على الأقل للبحث." });
+  try { return { messages: await telegram.searchMessages(token, request.params.peer, q) }; }
+  catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر البحث في المحادثة." }); }
+});
+
+app.post<{ Headers: { authorization?: string }; Body: { peer: string; message: string; scheduleAt: number } }>("/api/messages/schedule", async (request, reply) => {
+  const token = authToken(request);
+  const body = z.object({ peer: z.string().min(1).max(128), message: z.string().trim().min(1).max(4096), scheduleAt: z.number().int().positive() }).safeParse(request.body);
+  if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
+  if (!body.success) return reply.code(400).send({ error: "بيانات جدولة الرسالة غير صالحة." });
+  try { await telegram.scheduleMessage(token, body.data.peer, body.data.message, body.data.scheduleAt); return { ok: true }; }
+  catch (error) { request.log.error(error); return reply.code(400).send({ error: "تعذرت جدولة الرسالة. تحقق من الموعد." }); }
+});
+
+app.get<{ Headers: { authorization?: string }; Params: { peer: string } }>("/api/messages/:peer/scheduled", async (request, reply) => {
+  const token = authToken(request);
+  if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
+  try { return { messages: await telegram.getScheduledMessages(token, request.params.peer) }; }
+  catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر تحميل الرسائل المجدولة." }); }
+});
+
+app.patch<{ Headers: { authorization?: string }; Body: { firstName?: string; lastName?: string; about?: string } }>("/api/profile", async (request, reply) => {
+  const token = authToken(request);
+  const body = z.object({ firstName: z.string().trim().min(1).max(64).optional(), lastName: z.string().max(64).optional(), about: z.string().max(70).optional() }).refine(value => Object.keys(value).length > 0).safeParse(request.body);
+  if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
+  if (!body.success) return reply.code(400).send({ error: "بيانات الملف الشخصي غير صالحة." });
+  try { return { ok: true, user: await telegram.updateProfile(token, body.data) }; }
+  catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر تحديث الملف الشخصي." }); }
+});
+
+app.post<{ Headers: { authorization?: string }; Body: { peer: string; blocked: boolean } }>("/api/contacts/block", async (request, reply) => {
+  const token = authToken(request);
+  const body = z.object({ peer: z.string().min(1).max(128), blocked: z.boolean() }).safeParse(request.body);
+  if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
+  if (!body.success) return reply.code(400).send({ error: "بيانات الحظر غير صالحة." });
+  try { await telegram.setBlocked(token, body.data.peer, body.data.blocked); return { ok: true }; }
+  catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر تحديث قائمة الحظر." }); }
+});
+
 app.setNotFoundHandler((request, reply) => {
   if (request.method === "GET" && !request.url.startsWith("/api/") && !request.url.startsWith("/health")) {
     return reply.sendFile("index.html");
