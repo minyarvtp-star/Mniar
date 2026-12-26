@@ -19,7 +19,7 @@ const envSchema = z.object({
   SESSION_ENCRYPTION_KEY: z.string().optional()
 });
 const env = envSchema.parse(process.env);
-const app = Fastify({ logger: true, bodyLimit: 32_768, trustProxy: true });
+const app = Fastify({ logger: true, bodyLimit: 16 * 1024 * 1024, trustProxy: true });
 const sessionStore = env.DATABASE_URL && env.SESSION_ENCRYPTION_KEY
   ? new SessionStore(env.DATABASE_URL, env.SESSION_ENCRYPTION_KEY)
   : undefined;
@@ -111,7 +111,29 @@ app.post<{ Headers: { authorization?: string }; Body: { peer: string; message: s
   catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر إرسال الرسالة." }); }
 });
 
-app.setNotFoundHandler((request, reply) => {
+
+app.post<{ Headers: { authorization?: string }; Body: { peer: string; fileName: string; mimeType: string; data: string; caption?: string } }>("/api/media", async (request, reply) => {
+  const token = request.headers.authorization?.replace(/^Bearer\\s+/i, "");
+  const body = z.object({
+    peer: z.string().min(1).max(128),
+    fileName: z.string().trim().min(1).max(180),
+    mimeType: z.string().min(3).max(120),
+    data: z.string().min(1).max(14_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+    caption: z.string().max(1024).optional()
+  }).safeParse(request.body);
+  if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
+  if (!body.success) return reply.code(400).send({ error: "ملف الصورة غير صالح أو حجمه كبير." });
+  try {
+    const file = Buffer.from(body.data.data, "base64");
+    if (!file.length || file.length > 10 * 1024 * 1024) return reply.code(413).send({ error: "الحد الأقصى لحجم الملف 10 ميغابايت." });
+    await telegram.sendMedia(token, body.data.peer, file, body.data.fileName, body.data.mimeType, body.data.caption ?? "");
+    return { ok: true };
+  } catch (error) {
+    request.log.error(error);
+    return reply.code(502).send({ error: "تعذر إرسال الملف عبر Telegram." });
+  }
+});
+\napp.setNotFoundHandler((request, reply) => {
   if (request.method === "GET" && !request.url.startsWith("/api/") && !request.url.startsWith("/health")) {
     return reply.sendFile("index.html");
   }
