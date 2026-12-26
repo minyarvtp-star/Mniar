@@ -1,10 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { TelegramClient } from "telegram";
 import { StringSession } from "telegram/sessions/index.js";
-import input from "input";
 
 type Pending = { client: TelegramClient; phone: string; phoneCodeHash: string; expiresAt: number };
-type Active = { client: TelegramClient; user: { id: string; firstName: string; username?: string }; expiresAt: number };
+type Active = { client: TelegramClient; user: { id: string; firstName: string; username?: string }; expiresAt: number; peers: Map<string, any> };
 
 export class TelegramGateway {
   private pending = new Map<string, Pending>();
@@ -39,7 +38,8 @@ export class TelegramGateway {
     this.active.set(sessionToken, {
       client: item.client,
       user: { id: String(me.id), firstName: me.firstName ?? "Telegram user", username: me.username },
-      expiresAt: Date.now() + this.ttlMs
+      expiresAt: Date.now() + this.ttlMs,
+      peers: new Map<string, any>()
     });
     this.pending.delete(challengeId);
     return { passwordNeeded: false as const, sessionToken, user: this.active.get(sessionToken)!.user };
@@ -57,8 +57,10 @@ export class TelegramGateway {
     if (!session || session.expiresAt < Date.now()) throw new Error("Session expired");
     const dialogs: any[] = [];
     for await (const dialog of session.client.iterDialogs({ limit: 50 })) {
+      const dialogId = String(dialog.id);
+      session.peers.set(dialogId, dialog.entity);
       dialogs.push({
-        id: String(dialog.id), title: dialog.title ?? "محادثة",
+        id: dialogId, title: dialog.title ?? "محادثة",
         unreadCount: dialog.unreadCount ?? 0,
         lastMessage: dialog.message?.message ?? "",
         date: dialog.date ? new Date(dialog.date * 1000).toISOString() : null
@@ -70,7 +72,9 @@ export class TelegramGateway {
   async sendMessage(token: string, peer: string, message: string) {
     const session = this.active.get(token);
     if (!session || session.expiresAt < Date.now()) throw new Error("Session expired");
-    await session.client.sendMessage(peer, { message });
+    const entity = session.peers.get(peer);
+    if (!entity) throw new Error("Unknown peer; refresh dialogs first");
+    await session.client.sendMessage(entity, { message });
   }
 
   async closeAll() {
