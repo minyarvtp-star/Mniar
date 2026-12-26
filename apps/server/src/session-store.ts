@@ -29,8 +29,10 @@ export class SessionStore {
   }
 
   async initialize() {
+    await this.pool.query("CREATE SCHEMA IF NOT EXISTS munyar_private");
+    await this.pool.query("REVOKE ALL ON SCHEMA munyar_private FROM PUBLIC");
     await this.pool.query(`
-      CREATE TABLE IF NOT EXISTS munyar_telegram_sessions (
+      CREATE TABLE IF NOT EXISTS munyar_private.telegram_sessions (
         token_hash CHAR(64) PRIMARY KEY,
         encrypted_payload TEXT NOT NULL,
         expires_at TIMESTAMPTZ NOT NULL,
@@ -38,8 +40,8 @@ export class SessionStore {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `);
-    await this.pool.query("CREATE INDEX IF NOT EXISTS munyar_telegram_sessions_expiry_idx ON munyar_telegram_sessions (expires_at)");
-    await this.pool.query("DELETE FROM munyar_telegram_sessions WHERE expires_at <= NOW()");
+    await this.pool.query("CREATE INDEX IF NOT EXISTS munyar_telegram_sessions_expiry_idx ON munyar_private.telegram_sessions (expires_at)");
+    await this.pool.query("DELETE FROM munyar_private.telegram_sessions WHERE expires_at <= NOW()");
   }
 
   private tokenHash(token: string) {
@@ -66,7 +68,7 @@ export class SessionStore {
 
   async save(value: PersistedSession) {
     await this.pool.query(
-      `INSERT INTO munyar_telegram_sessions (token_hash, encrypted_payload, expires_at, updated_at)
+      `INSERT INTO munyar_private.telegram_sessions (token_hash, encrypted_payload, expires_at, updated_at)
        VALUES ($1, $2, to_timestamp($3 / 1000.0), NOW())
        ON CONFLICT (token_hash) DO UPDATE SET encrypted_payload = EXCLUDED.encrypted_payload,
        expires_at = EXCLUDED.expires_at, updated_at = NOW()`,
@@ -76,7 +78,7 @@ export class SessionStore {
 
   async loadAll(): Promise<PersistedSession[]> {
     const result = await this.pool.query(
-      "SELECT encrypted_payload FROM munyar_telegram_sessions WHERE expires_at > NOW()"
+      "SELECT encrypted_payload FROM munyar_private.telegram_sessions WHERE expires_at > NOW()"
     );
     const sessions: PersistedSession[] = [];
     for (const row of result.rows) {
@@ -87,7 +89,7 @@ export class SessionStore {
   }
 
   async delete(token: string) {
-    await this.pool.query("DELETE FROM munyar_telegram_sessions WHERE token_hash = $1", [this.tokenHash(token)]);
+    await this.pool.query("DELETE FROM munyar_private.telegram_sessions WHERE token_hash = $1", [this.tokenHash(token)]);
   }
 
   async close() {
