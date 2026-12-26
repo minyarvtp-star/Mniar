@@ -214,6 +214,53 @@ export class TelegramGateway {
     return { id: String(chat.id), title: chat.title ?? title, broadcast };
   }
 
+  async searchMessages(token: string, peer: string, query: string) {
+    const { session, entity } = this.requirePeer(token, peer);
+    const found = await session.client.getMessages(entity, { search: query, limit: 50 });
+    return found.map((item: any) => ({
+      id: String(item.id), text: item.message ?? "", outgoing: Boolean(item.out),
+      date: item.date ? new Date(Number(item.date) * 1000).toISOString() : null,
+      hasMedia: Boolean(item.media), mediaType: item.photo ? "photo" : item.media?.document?.mimeType ?? null
+    }));
+  }
+
+  async scheduleMessage(token: string, peer: string, message: string, scheduleAt: number) {
+    const { session, entity } = this.requirePeer(token, peer);
+    const now = Math.floor(Date.now() / 1000);
+    if (!Number.isInteger(scheduleAt) || scheduleAt < now + 10 || scheduleAt > now + 365 * 24 * 60 * 60) {
+      throw new Error("Scheduled time must be between 10 seconds and one year from now");
+    }
+    await session.client.sendMessage(entity, { message, schedule: scheduleAt });
+  }
+
+  async updateProfile(token: string, profile: { firstName?: string; lastName?: string; about?: string }) {
+    const session = this.requireSession(token);
+    const result: any = await session.client.invoke(new Api.account.UpdateProfile({
+      firstName: profile.firstName, lastName: profile.lastName, about: profile.about
+    }));
+    session.user.firstName = result.firstName ?? session.user.firstName;
+    session.user.username = result.username ?? session.user.username;
+    return session.user;
+  }
+
+  async setBlocked(token: string, peer: string, blocked: boolean) {
+    const { session, entity } = this.requirePeer(token, peer);
+    const input = await session.client.getInputEntity(entity);
+    if (blocked) await session.client.invoke(new Api.contacts.Block({ id: input }));
+    else await session.client.invoke(new Api.contacts.Unblock({ id: input }));
+  }
+
+  async getScheduledMessages(token: string, peer: string) {
+    const { session, entity } = this.requirePeer(token, peer);
+    const result: any = await session.client.invoke(new Api.messages.GetScheduledHistory({
+      peer: await session.client.getInputEntity(entity), hash: BigInt(0)
+    }));
+    return (result.messages ?? []).map((item: any) => ({
+      id: String(item.id), text: item.message ?? "",
+      date: item.date ? new Date(Number(item.date) * 1000).toISOString() : null
+    }));
+  }
+
   async getContacts(token: string) {
     const session = this.requireSession(token);
     const result: any = await session.client.invoke(new Api.contacts.GetContacts({ hash: 0 as any }));
