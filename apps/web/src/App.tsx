@@ -15,7 +15,8 @@ export default function App() {
   const [token, setToken] = useState(localStorage.getItem("munyar_session") || "");
   const [user, setUser] = useState<User | null>(null);
   const [dialogs, setDialogs] = useState<Dialog[]>([]);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);\n  const [mediaUrls, setMediaUrls] = useState<Record<string, string>>({});
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [mediaUrls, setMediaUrls] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<Dialog | null>(null);
   const [message, setMessage] = useState("");
   const [search, setSearch] = useState("");
@@ -96,7 +97,8 @@ export default function App() {
     if (token && selected) void loadMedia();
     return () => { alive = false; objectUrls.forEach(url => URL.revokeObjectURL(url)); };
   }, [messages, selected?.id, token]);
-\n  async function requestCode(e: React.FormEvent) {
+
+  async function requestCode(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError("");
     try {
       const r = await fetch(`${API}/api/auth/code`, { method: "POST", headers, body: JSON.stringify({ phone }) });
