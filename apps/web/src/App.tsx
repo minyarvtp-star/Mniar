@@ -161,8 +161,9 @@ export default function App() {
     finally { setUploading(false); if (fileInput.current) fileInput.current.value = ""; }
   }
 
-  async function messageAction(action: "edit" | "delete" | "pin" | "react" | "forward", item: ChatMessage) {
+  async function messageAction(action: "edit" | "delete" | "pin" | "react" | "forward" | "reply", item: ChatMessage) {
     if (!selected) return;
+    if (action === "reply") { setReplyTo(item); return; }
     try {
       let path = ""; let payload: Record<string, unknown> = { peer: selected.id, messageId: Number(item.id) };
       if (action === "edit") {
