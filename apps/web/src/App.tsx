@@ -167,12 +167,21 @@ export default function App() {
 
   async function send(e: React.FormEvent) {
     e.preventDefault(); if (!selected || !message.trim()) return;
+    const text = message.trim();
+    const peer = selected.id;
+    const replyToId = replyTo ? Number(replyTo.id) : undefined;
     setBusy(true); setError("");
     try {
-      const r = await fetch(`${API}/api/messages`, { method: "POST", headers, body: JSON.stringify({ peer: selected.id, message, ...(replyTo ? { replyTo: Number(replyTo.id) } : {}) }) });
+      const r = await fetch(`${API}/api/messages`, { method: "POST", headers, body: JSON.stringify({ peer, message: text, ...(replyToId ? { replyTo: replyToId } : {}) }) });
       const d = await r.json(); if (!r.ok) throw new Error(d.error);
-      setMessage(""); setReplyTo(null); await loadDialogs();
-      if (selected) { const history = await fetch(`${API}/api/messages/${encodeURIComponent(selected.id)}`, { headers }); const data = await history.json(); if (history.ok) setMessages(data.messages); }
+      stickToBottom.current = true;
+      setMessages(current => [...current, { id: `pending-${Date.now()}`, text, outgoing: true, date: new Date().toISOString() }]);
+      setMessage(""); setReplyTo(null);
+      void loadDialogs().catch(() => undefined);
+      void fetch(`${API}/api/messages/${encodeURIComponent(peer)}?limit=50`, { headers })
+        .then(async history => history.ok ? history.json() : null)
+        .then(data => { if (data?.messages) { setMessages(data.messages); setHasMoreMessages(data.messages.length === 50); } })
+        .catch(() => undefined);
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر إرسال الرسالة"); }
     finally { setBusy(false); }
   }
