@@ -78,3 +78,10 @@ button,input{touch-action:manipulation}
 
 .contact-result{width:100%;border:0;background:transparent;text-align:right;cursor:pointer}
 .contact-result:hover{background:#ffffff09}
+
+
+/* Original MUNYAR identity system */
+.munyar-brand{position:relative;display:grid;place-items:center;isolation:isolate;flex:0 0 auto}
+.munyar-brand-symbol{display:block;position:relative;z-index:1;filter:drop-shadow(0 2px 7px #342a8060)}
+.munyar-brand-orbit{position:absolute;inset:-8px;border:1px solid #c4b5fd65;border-radius:30px;transform:rotate(12deg);pointer-events:none}
+.brand-mark.munyar-brand{overflow:visible}
