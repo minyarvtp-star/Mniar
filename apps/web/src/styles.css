@@ -78,3 +78,17 @@ button,input{touch-action:manipulation}
 
 .contact-result{width:100%;border:0;background:transparent;text-align:right;cursor:pointer}
 .contact-result:hover{background:#ffffff09}
+
+
+/* Original MUNYAR identity system */
+.munyar-brand{position:relative;display:grid;place-items:center;isolation:isolate;flex:0 0 auto}
+.munyar-brand-symbol{display:block;position:relative;z-index:1;filter:drop-shadow(0 2px 7px #342a8060)}
+.munyar-brand-orbit{position:absolute;inset:-8px;border:1px solid #c4b5fd65;border-radius:30px;transform:rotate(12deg);pointer-events:none}
+.brand-mark.munyar-brand{overflow:visible}
+
+
+/* Stable scroll container: chat history must own the available height. */
+.chat-panel{overflow:hidden;min-height:0}
+.chat-content{display:flex;flex:1 1 auto;flex-direction:column;align-items:stretch;justify-content:flex-start;min-height:0;overflow:hidden}
+ .message-list{height:auto;flex:1 1 auto;min-height:0;width:min(100%,900px);margin:0 auto;justify-content:flex-start;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-gutter:stable}
+.history-loading{align-self:center;flex:0 0 auto;padding:8px 12px;color:#a99aff;font-size:11px}
