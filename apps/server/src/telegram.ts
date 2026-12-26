@@ -130,6 +130,99 @@ export class TelegramGateway {
     await session.client.sendMessage(entity, { message });
   }
 
+  private requireSession(token: string) {
+    const session = this.active.get(token);
+    if (!session || session.expiresAt < Date.now()) throw new Error("Session expired");
+    session.expiresAt = Date.now() + this.ttlMs;
+    return session;
+  }
+
+  private requirePeer(token: string, peer: string) {
+    const session = this.requireSession(token);
+    const entity = session.peers.get(peer);
+    if (!entity) throw new Error("Unknown peer; refresh dialogs first");
+    return { session, entity };
+  }
+
+  async editMessage(token: string, peer: string, messageId: number, text: string) {
+    const { session, entity } = this.requirePeer(token, peer);
+    await session.client.editMessage(entity, { message: messageId, text });
+  }
+
+  async deleteMessage(token: string, peer: string, messageId: number, revoke = true) {
+    const { session, entity } = this.requirePeer(token, peer);
+    await session.client.deleteMessages(entity, [messageId], { revoke });
+  }
+
+  async forwardMessage(token: string, fromPeer: string, toPeer: string, messageId: number) {
+    const { session, entity: source } = this.requirePeer(token, fromPeer);
+    const target = session.peers.get(toPeer);
+    if (!target) throw new Error("Unknown destination peer");
+    await session.client.forwardMessages(target, { messages: [messageId], fromPeer: source });
+  }
+
+  async pinMessage(token: string, peer: string, messageId: number, unpin = false) {
+    const { session, entity } = this.requirePeer(token, peer);
+    if (unpin) await session.client.unpinMessage(entity, messageId);
+    else await session.client.pinMessage(entity, messageId, { notify: false });
+  }
+
+  async markRead(token: string, peer: string, maxId?: number) {
+    const { session, entity } = this.requirePeer(token, peer);
+    await session.client.markAsRead(entity, maxId ? { maxId } : {});
+  }
+
+  async setTyping(token: string, peer: string) {
+    const { session, entity } = this.requirePeer(token, peer);
+    await session.client.invoke(new Api.messages.SetTyping({ peer: entity, action: new Api.SendMessageTypingAction() }));
+  }
+
+  async sendReaction(token: string, peer: string, messageId: number, emoji: string) {
+    const { session, entity } = this.requirePeer(token, peer);
+    await session.client.invoke(new Api.messages.SendReaction({
+      peer: entity, msgId: messageId, reaction: [new Api.ReactionEmoji({ emoticon: emoji })]
+    }));
+  }
+
+  async searchContacts(token: string, query: string) {
+    const session = this.requireSession(token);
+    const result: any = await session.client.invoke(new Api.contacts.Search({ q: query, limit: 30 }));
+    return (result.users ?? []).map((u: any) => ({
+      id: String(u.id), firstName: u.firstName ?? "", lastName: u.lastName ?? "",
+      username: u.username ?? null, phone: u.phone ?? null, isBot: Boolean(u.bot)
+    }));
+  }
+
+  async createGroup(token: string, title: string, usernames: string[]) {
+    const session = this.requireSession(token);
+    const users = await Promise.all(usernames.map(name => session.client.getEntity(name)));
+    const result: any = await session.client.invoke(new Api.messages.CreateChat({ users, title }));
+    const chat = result.chats?.[0];
+    if (!chat) throw new Error("Telegram did not return the created group");
+    session.peers.set(String(chat.id), chat);
+    return { id: String(chat.id), title: chat.title ?? title };
+  }
+
+  async createChannel(token: string, title: string, about: string, broadcast: boolean) {
+    const session = this.requireSession(token);
+    const result: any = await session.client.invoke(new Api.channels.CreateChannel({
+      title, about, broadcast, megagroup: !broadcast
+    }));
+    const chat = result.chats?.[0];
+    if (!chat) throw new Error("Telegram did not return the created channel");
+    session.peers.set(String(chat.id), chat);
+    return { id: String(chat.id), title: chat.title ?? title, broadcast };
+  }
+
+  async getContacts(token: string) {
+    const session = this.requireSession(token);
+    const result: any = await session.client.invoke(new Api.contacts.GetContacts({ hash: BigInt(0) }));
+    return (result.users ?? []).map((u: any) => ({
+      id: String(u.id), firstName: u.firstName ?? "", lastName: u.lastName ?? "",
+      username: u.username ?? null, phone: u.phone ?? null
+    }));
+  }
+
   async logout(token: string) {
     const session = this.active.get(token);
     if (!session) return;
