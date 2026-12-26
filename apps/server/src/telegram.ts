@@ -253,7 +253,7 @@ export class TelegramGateway {
   async getScheduledMessages(token: string, peer: string) {
     const { session, entity } = this.requirePeer(token, peer);
     const result: any = await session.client.invoke(new Api.messages.GetScheduledHistory({
-      peer: await session.client.getInputEntity(entity), hash: BigInt(0)
+      peer: await session.client.getInputEntity(entity), hash: 0 as any
     }));
     return (result.messages ?? []).map((item: any) => ({
       id: String(item.id), text: item.message ?? "",
