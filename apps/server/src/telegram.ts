@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { TelegramClient } from "telegram";
+import { Api, TelegramClient } from "telegram";
 import { StringSession } from "telegram/sessions/index.js";
 
 type Pending = { client: TelegramClient; phone: string; phoneCodeHash: string; expiresAt: number };
@@ -23,7 +23,7 @@ export class TelegramGateway {
     const item = this.pending.get(challengeId);
     if (!item || item.expiresAt < Date.now()) throw new Error("Challenge expired");
     try {
-      await item.client.signIn({ phoneNumber: item.phone, phoneCodeHash: item.phoneCodeHash, phoneCode: code });
+      await item.client.invoke(new Api.auth.SignIn({ phoneNumber: item.phone, phoneCodeHash: item.phoneCodeHash, phoneCode: code }));
     } catch (error: any) {
       if (error?.errorMessage === "SESSION_PASSWORD_NEEDED") {
         if (!password) return { passwordNeeded: true as const };
