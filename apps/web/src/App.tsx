@@ -22,7 +22,9 @@ export default function App() {
   const [status, setStatus] = useState("جارٍ الاتصال بالخادم...");
   const [busy, setBusy] = useState(false);
   const [config, setConfig] = useState<{ telegramConfigured: boolean } | null>(null);
-  const [error, setError] = useState("");\n  const fileInput = useRef<HTMLInputElement>(null);\n  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
 
   const headers = useMemo(() => ({ "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }), [token]);
 
@@ -130,7 +132,8 @@ export default function App() {
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر إرسال الصورة."); }
     finally { setUploading(false); if (fileInput.current) fileInput.current.value = ""; }
   }
-\n  const filtered = dialogs.filter(d => d.title.toLowerCase().includes(search.toLowerCase()));
+
+  const filtered = dialogs.filter(d => d.title.toLowerCase().includes(search.toLowerCase()));
 
   if (!token || !user) return <main className="auth-page"><div className="auth-glow" /><nav className="top-brand"><div className="brand-mark"><MessageCircle size={22}/></div><span>MUNYAR <b>TELEGRAM</b></span><span className="status"><i/> {status}</span></nav><section className="auth-card"><div className="eyebrow"><Sparkles size={14}/> YOUR PRIVATE SPACE</div><div className="hero-mark"><MessageCircle size={34}/><span className="orbit"/></div><h1>كل محادثاتك،<br/><em>بتجربة مختلفة.</em></h1><p className="sub">واجهة جديدة للمراسلة، بسيطة وأنيقة، مع اتصال مباشر بخدمات Telegram.</p><div className="secure-note"><ShieldCheck size={17}/><span>اتصال آمن عبر خادم MUNYAR</span><span className="dot-sep"/> <LockKeyhole size={15}/><span>لا نطلب كلمة مرور Telegram</span></div>{!challenge ? <form onSubmit={requestCode} className="login-form"><label>رقم الهاتف مع رمز الدولة</label><div className="phone-field"><Smartphone size={18}/><input value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+962 7X XXX XXXX" autoComplete="tel" required/></div><button disabled={busy || !config?.telegramConfigured}>{busy ? "جارٍ الإرسال..." : "إرسال رمز التحقق"} <ArrowLeft size={18}/></button>{!config?.telegramConfigured && <small>الخادم يحتاج إعداد TELEGRAM_API_ID و TELEGRAM_API_HASH في متغيرات البيئة.</small>}</form> : <form onSubmit={verify} className="login-form"><label>رمز التحقق المرسل من Telegram</label>{!twoFa ? <input className="code-input" value={code} onChange={e=>setCode(e.target.value)} placeholder="— — — — —" inputMode="numeric" autoComplete="one-time-code" required/> : <input className="code-input password-input" type="password" value={twoFaPassword} onChange={e=>setTwoFaPassword(e.target.value)} placeholder="كلمة مرور التحقق بخطوتين" autoComplete="current-password" required/>}<button disabled={busy}>{busy ? "جارٍ التحقق..." : "تأكيد الدخول"} <ArrowLeft size={18}/></button></form>}{error && <div className="error">{error}</div>}<div className="auth-foot">MUNYAR TELEGRAM <span>•</span> BUILT FOR CONNECTION</div></section><footer>© 2026 MUNYAR. تجربة مراسلة بهوية مستقلة.</footer></main>;
 
