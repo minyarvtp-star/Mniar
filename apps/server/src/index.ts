@@ -102,12 +102,12 @@ app.get<{ Headers: { authorization?: string }; Params: { peer: string } }>("/api
   catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر تحميل الرسائل." }); }
 });
 
-app.post<{ Headers: { authorization?: string }; Body: { peer: string; message: string } }>("/api/messages", async (request, reply) => {
+app.post<{ Headers: { authorization?: string }; Body: { peer: string; message: string; replyTo?: number } }>("/api/messages", async (request, reply) => {
   const token = request.headers.authorization?.replace(/^Bearer\s+/i, "");
-  const body = z.object({ peer: z.string().min(1).max(128), message: z.string().trim().min(1).max(4096) }).safeParse(request.body);
+  const body = z.object({ peer: z.string().min(1).max(128), message: z.string().trim().min(1).max(4096), replyTo: z.number().int().positive().optional() }).safeParse(request.body);
   if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
   if (!body.success) return reply.code(400).send({ error: "نص الرسالة غير صالح." });
-  try { await telegram.sendMessage(token, body.data.peer, body.data.message); return { ok: true }; }
+  try { await telegram.sendMessage(token, body.data.peer, body.data.message, body.data.replyTo); return { ok: true }; }
   catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر إرسال الرسالة." }); }
 });
 
