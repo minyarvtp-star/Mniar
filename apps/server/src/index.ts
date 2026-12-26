@@ -79,6 +79,14 @@ app.get<{ Headers: { authorization?: string } }>("/api/dialogs", async (request,
   catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر تحميل المحادثات." }); }
 });
 
+
+app.get<{ Headers: { authorization?: string }; Params: { peer: string } }>("/api/messages/:peer", async (request, reply) => {
+  const token = request.headers.authorization?.replace(/^Bearer\\s+/i, "");
+  if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
+  try { return { messages: await telegram.getMessages(token, request.params.peer) }; }
+  catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر تحميل الرسائل." }); }
+});
+
 app.post<{ Headers: { authorization?: string }; Body: { peer: string; message: string } }>("/api/messages", async (request, reply) => {
   const token = request.headers.authorization?.replace(/^Bearer\s+/i, "");
   const body = z.object({ peer: z.string().min(1).max(128), message: z.string().trim().min(1).max(4096) }).safeParse(request.body);
