@@ -1,0 +1,83 @@
+import "dotenv/config";
+import Fastify from "fastify";
+import cors from "@fastify/cors";
+import helmet from "@fastify/helmet";
+import rateLimit from "@fastify/rate-limit";
+import { z } from "zod";
+import { TelegramGateway } from "./telegram.js";
+
+const envSchema = z.object({
+  PORT: z.coerce.number().default(8080),
+  WEB_ORIGIN: z.string().default("http://localhost:5173"),
+  TELEGRAM_API_ID: z.coerce.number().int().positive().optional(),
+  TELEGRAM_API_HASH: z.string().min(10).optional(),
+  SESSION_TTL_MINUTES: z.coerce.number().min(5).max(120).default(30)
+});
+const env = envSchema.parse(process.env);
+const app = Fastify({ logger: true, bodyLimit: 32_768, trustProxy: true });
+const telegram = new TelegramGateway(env.SESSION_TTL_MINUTES * 60_000);
+
+await app.register(helmet);
+await app.register(cors, { origin: env.WEB_ORIGIN.split(",").map((v) => v.trim()), credentials: true });
+await app.register(rateLimit, { max: 60, timeWindow: "1 minute" });
+
+app.get("/health", async () => ({ ok: true, service: "munyar-telegram-api", timestamp: new Date().toISOString() }));
+app.get("/api/config", async () => ({
+  telegramConfigured: Boolean(env.TELEGRAM_API_ID && env.TELEGRAM_API_HASH),
+  mode: "telegram-mtproto"
+}));
+
+app.post<{ Body: { phone: string } }>("/api/auth/code", async (request, reply) => {
+  const body = z.object({ phone: z.string().trim().min(5).max(24) }).safeParse(request.body);
+  if (!body.success) return reply.code(400).send({ error: "أدخل رقم هاتف صحيحاً مع رمز الدولة." });
+  if (!env.TELEGRAM_API_ID || !env.TELEGRAM_API_HASH) return reply.code(503).send({ error: "إعدادات Telegram API غير مكتملة على الخادم." });
+  try {
+    const result = await telegram.requestCode(body.data.phone, env.TELEGRAM_API_ID, env.TELEGRAM_API_HASH);
+    return { ok: true, challengeId: result.challengeId, message: "تم طلب رمز التحقق من Telegram." };
+  } catch (error) {
+    request.log.error(error);
+    return reply.code(502).send({ error: "تعذر طلب رمز التحقق من Telegram. تحقق من الرقم وحاول مجدداً." });
+  }
+});
+
+app.post<{ Body: { challengeId: string; code: string; password?: string } }>("/api/auth/verify", async (request, reply) => {
+  const body = z.object({
+    challengeId: z.string().uuid(), code: z.string().trim().min(3).max(12),
+    password: z.string().max(256).optional()
+  }).safeParse(request.body);
+  if (!body.success) return reply.code(400).send({ error: "بيانات التحقق غير مكتملة." });
+  try {
+    const result = await telegram.verify(body.data.challengeId, body.data.code, body.data.password);
+    if (result.passwordNeeded) return reply.code(202).send({ passwordRequired: true, message: "يتطلب الحساب كلمة مرور التحقق بخطوتين." });
+    return { ok: true, sessionToken: result.sessionToken, user: result.user };
+  } catch (error) {
+    request.log.error(error);
+    return reply.code(401).send({ error: "فشل التحقق. تأكد من الرمز أو كلمة مرور التحقق بخطوتين." });
+  }
+});
+
+app.get<{ Headers: { authorization?: string } }>("/api/me", async (request, reply) => {
+  const token = request.headers.authorization?.replace(/^Bearer\s+/i, "");
+  const user = token ? telegram.getUser(token) : null;
+  if (!user) return reply.code(401).send({ error: "انتهت الجلسة أو لم يتم تسجيل الدخول." });
+  return { user };
+});
+
+app.get<{ Headers: { authorization?: string } }>("/api/dialogs", async (request, reply) => {
+  const token = request.headers.authorization?.replace(/^Bearer\s+/i, "");
+  if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
+  try { return { dialogs: await telegram.getDialogs(token) }; }
+  catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر تحميل المحادثات." }); }
+});
+
+app.post<{ Headers: { authorization?: string }; Body: { peer: string; message: string } }>("/api/messages", async (request, reply) => {
+  const token = request.headers.authorization?.replace(/^Bearer\s+/i, "");
+  const body = z.object({ peer: z.string().min(1).max(128), message: z.string().trim().min(1).max(4096) }).safeParse(request.body);
+  if (!token || !telegram.getUser(token)) return reply.code(401).send({ error: "سجّل الدخول أولاً." });
+  if (!body.success) return reply.code(400).send({ error: "نص الرسالة غير صالح." });
+  try { await telegram.sendMessage(token, body.data.peer, body.data.message); return { ok: true }; }
+  catch (error) { request.log.error(error); return reply.code(502).send({ error: "تعذر إرسال الرسالة." }); }
+});
+
+app.addHook("onClose", async () => telegram.closeAll());
+await app.listen({ port: env.PORT, host: "0.0.0.0" });
