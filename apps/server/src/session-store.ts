@@ -15,7 +15,7 @@ export type PersistedSession = {
 };
 
 export class SessionStore {
-  private readonly pool: Pool;
+  private readonly pool: InstanceType<typeof Pool>;
   private readonly key: Buffer;
 
   constructor(databaseUrl: string, encryptionKey: string) {
