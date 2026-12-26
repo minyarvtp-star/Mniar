@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Search, Settings2, MessageCircle, Send, Paperclip, Smile, ShieldCheck, Smartphone, ArrowLeft, LogOut, RefreshCw, LockKeyhole, Sparkles, ImagePlus } from "lucide-react";
+import { Search, Settings2, MessageCircle, Send, Paperclip, Smile, ShieldCheck, Smartphone, ArrowLeft, LogOut, RefreshCw, LockKeyhole, Sparkles, ImagePlus, UsersRound, RadioTower, UserRoundSearch, Pencil, Trash2, Forward, Pin, Heart } from "lucide-react";
 
 const API = import.meta.env.VITE_API_URL || "";
 type Dialog = { id: string; title: string; unreadCount: number; lastMessage: string; date: string | null };
@@ -25,7 +25,7 @@ export default function App() {
   const [config, setConfig] = useState<{ telegramConfigured: boolean } | null>(null);
   const [error, setError] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
+  const [uploading, setUploading] = useState(false);\n  const [contactQuery, setContactQuery] = useState("");\n  const [contactResults, setContactResults] = useState<Array<{id:string;firstName:string;lastName:string;username?:string|null;phone?:string|null}>>([]);\n  const [showContacts, setShowContacts] = useState(false);
 
   const headers = useMemo(() => ({ "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }), [token]);
   const mediaKey = messages.filter(item => item.hasMedia).map(item => item.id).join(",");
@@ -157,9 +157,71 @@ export default function App() {
     finally { setUploading(false); if (fileInput.current) fileInput.current.value = ""; }
   }
 
+  async function messageAction(action: "edit" | "delete" | "pin" | "react" | "forward", item: ChatMessage) {
+    if (!selected) return;
+    try {
+      let path = ""; let payload: Record<string, unknown> = { peer: selected.id, messageId: Number(item.id) };
+      if (action === "edit") {
+        if (!item.outgoing) return;
+        const text = window.prompt("تعديل نص الرسالة", item.text);
+        if (text === null || !text.trim()) return;
+        path = "edit"; payload.text = text.trim();
+      } else if (action === "delete") {
+        if (!window.confirm("هل تريد حذف هذه الرسالة؟")) return;
+        path = "delete"; payload.revoke = true;
+      } else if (action === "pin") {
+        path = "pin";
+      } else if (action === "react") {
+        const emoji = window.prompt("اكتب رمز التفاعل", "❤️");
+        if (!emoji) return;
+        path = "reaction"; payload.emoji = emoji;
+      } else {
+        const destination = window.prompt("أدخل معرّف المحادثة التي تريد إعادة التوجيه إليها");
+        if (!destination) return;
+        path = "forward"; payload = { fromPeer: selected.id, toPeer: destination, messageId: Number(item.id) };
+      }
+      const response = await fetch(`${API}/api/messages/${path}`, { method: "POST", headers, body: JSON.stringify(payload) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "تعذر تنفيذ العملية");
+      const history = await fetch(`${API}/api/messages/${encodeURIComponent(selected.id)}`, { headers });
+      const data = await history.json(); if (history.ok) setMessages(data.messages);
+      await loadDialogs();
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر تنفيذ العملية"); }
+  }
+
+  async function searchPeople() {
+    if (contactQuery.trim().length < 2) return;
+    try {
+      const response = await fetch(`${API}/api/contacts/search?q=${encodeURIComponent(contactQuery.trim())}`, { headers });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      setContactResults(data.results || []); setShowContacts(true);
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر البحث"); }
+  }
+
+  async function createCommunity(kind: "group" | "channel") {
+    const title = window.prompt(kind === "group" ? "اسم المجموعة" : "اسم القناة");
+    if (!title?.trim()) return;
+    try {
+      let path = ""; let payload: Record<string, unknown>;
+      if (kind === "group") {
+        const usernames = window.prompt("أدخل أسماء المستخدمين مفصولة بفواصل (مثال: user1,user2)");
+        if (!usernames) return;
+        path = "groups"; payload = { title: title.trim(), usernames: usernames.split(",").map(v => v.trim().replace(/^@/, "")).filter(Boolean) };
+      } else {
+        const broadcast = window.confirm("موافق = قناة بث، إلغاء = مجموعة كبيرة (Supergroup)");
+        path = "channels"; payload = { title: title.trim(), about: "", broadcast };
+      }
+      const response = await fetch(`${API}/api/${path}`, { method: "POST", headers, body: JSON.stringify(payload) });
+      const data = await response.json(); if (!response.ok) throw new Error(data.error);
+      await loadDialogs();
+      setError(kind === "group" ? "تم إنشاء المجموعة." : "تم إنشاء القناة.");
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر إنشاء المجتمع"); }
+  }
+
   const filtered = dialogs.filter(d => d.title.toLowerCase().includes(search.toLowerCase()));
 
   if (!token || !user) return <main className="auth-page"><div className="auth-glow" /><nav className="top-brand"><div className="brand-mark"><MessageCircle size={22}/></div><span>MUNYAR <b>TELEGRAM</b></span><span className="status"><i/> {status}</span></nav><section className="auth-card"><div className="eyebrow"><Sparkles size={14}/> YOUR PRIVATE SPACE</div><div className="hero-mark"><MessageCircle size={34}/><span className="orbit"/></div><h1>كل محادثاتك،<br/><em>بتجربة مختلفة.</em></h1><p className="sub">واجهة جديدة للمراسلة، بسيطة وأنيقة، مع اتصال مباشر بخدمات Telegram.</p><div className="secure-note"><ShieldCheck size={17}/><span>اتصال آمن عبر خادم MUNYAR</span><span className="dot-sep"/> <LockKeyhole size={15}/><span>لا نطلب كلمة مرور Telegram</span></div>{!challenge ? <form onSubmit={requestCode} className="login-form"><label>رقم الهاتف مع رمز الدولة</label><div className="phone-field"><Smartphone size={18}/><input value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+962 7X XXX XXXX" autoComplete="tel" required/></div><button disabled={busy || !config?.telegramConfigured}>{busy ? "جارٍ الإرسال..." : "إرسال رمز التحقق"} <ArrowLeft size={18}/></button>{!config?.telegramConfigured && <small>الخادم يحتاج إعداد TELEGRAM_API_ID و TELEGRAM_API_HASH في متغيرات البيئة.</small>}</form> : <form onSubmit={verify} className="login-form"><label>رمز التحقق المرسل من Telegram</label>{!twoFa ? <input className="code-input" value={code} onChange={e=>setCode(e.target.value)} placeholder="— — — — —" inputMode="numeric" autoComplete="one-time-code" required/> : <input className="code-input password-input" type="password" value={twoFaPassword} onChange={e=>setTwoFaPassword(e.target.value)} placeholder="كلمة مرور التحقق بخطوتين" autoComplete="current-password" required/>}<button disabled={busy}>{busy ? "جارٍ التحقق..." : "تأكيد الدخول"} <ArrowLeft size={18}/></button></form>}{error && <div className="error">{error}</div>}<div className="auth-foot">MUNYAR TELEGRAM <span>•</span> BUILT FOR CONNECTION</div></section><footer>© 2026 MUNYAR. تجربة مراسلة بهوية مستقلة.</footer></main>;
 
-  return <main className="app-shell"><aside className={selected ? "sidebar mobile-hidden" : "sidebar"}><header className="side-head"><div className="brand-mark small"><MessageCircle size={18}/></div><div><strong>MUNYAR <b>TELEGRAM</b></strong><small>مساحة تواصلك</small></div><button className="icon-btn" aria-label="الإعدادات"><Settings2 size={19}/></button></header><div className="profile-strip"><div className="avatar">{user.firstName.slice(0,1)}</div><div className="profile-copy"><strong>{user.firstName}</strong><small>@{user.username || "telegram_user"}</small></div><button className="icon-btn" onClick={logout} title="تسجيل الخروج"><LogOut size={17}/></button></div><div className="search-box"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="ابحث في المحادثات"/></div><div className="list-title"><span>الرسائل</span><button onClick={()=>loadDialogs()} className="icon-btn" title="تحديث"><RefreshCw size={16}/></button></div><div className="dialog-list">{filtered.map(d=><button key={d.id} className={selected?.id===d.id?"dialog active":"dialog"} onClick={()=>setSelected(d)}><div className="avatar">{d.title.slice(0,1)}</div><div className="dialog-info"><strong>{d.title}</strong><p>{d.lastMessage || "ابدأ محادثتك الآن"}</p></div>{d.unreadCount>0 && <span className="unread">{d.unreadCount}</span>}</button>)}{!filtered.length && <div className="empty-list"><MessageCircle size={26}/><p>لا توجد محادثات لعرضها</p></div>}</div><div className="side-bottom"><ShieldCheck size={15}/> اتصال مباشر عبر Telegram</div></aside><section className={selected ? "chat-panel" : "chat-panel desktop-empty"}>{selected ? <><header className="chat-head"><button className="icon-btn back-btn" onClick={()=>setSelected(null)}><ArrowLeft/></button><div className="avatar">{selected.title.slice(0,1)}</div><div><strong>{selected.title}</strong><small>{uploading ? "جارٍ إرسال الصورة..." : "محادثة عبر Telegram"}</small></div></header><div className="chat-content"><div className="message-list">{messages.length ? messages.map(m=><div key={m.id} className={m.outgoing ? "bubble outgoing" : "bubble incoming"}>{m.text}{m.hasMedia && mediaUrls[m.id] && <img className="message-media" src={mediaUrls[m.id]} alt="وسائط مرسلة عبر Telegram" loading="lazy"/>}</div>) : <div className="chat-placeholder"><div className="placeholder-icon"><MessageCircle size={30}/></div><h2>أهلاً بك في محادثتك</h2><p>لا توجد رسائل نصية حديثة للعرض. يمكنك بدء المحادثة الآن.</p></div>}</div></div><form className="composer" onSubmit={send}><input ref={fileInput} type="file" accept="image/*" hidden onChange={e=>void uploadImage(e.target.files?.[0])}/><button type="button" className="icon-btn" aria-label="إرفاق صورة" disabled={uploading} onClick={()=>fileInput.current?.click()}><ImagePlus size={19}/></button><input value={message} onChange={e=>setMessage(e.target.value)} placeholder="اكتب رسالتك هنا..." /><button type="button" className="icon-btn"><Smile size={19}/></button><button className="send-btn" disabled={busy || uploading || !message.trim()}><Send size={18}/></button></form></> : <div className="welcome"><div className="welcome-art"><MessageCircle size={42}/><span/></div><h2>مساحتك تبدأ من هنا</h2><p>اختر محادثة من القائمة لعرضها،<br/> أو ابدأ تواصلك بكل بساطة.</p><div className="welcome-line"><span/> MUNYAR MESSENGER <span/></div></div>}</section>{error && <div className="toast">{error}</div>}</main>;
+  return <main className="app-shell"><aside className={selected ? "sidebar mobile-hidden" : "sidebar"}><header className="side-head"><div className="brand-mark small"><MessageCircle size={18}/></div><div><strong>MUNYAR <b>TELEGRAM</b></strong><small>مساحة تواصلك</small></div><button className="icon-btn" aria-label="الإعدادات"><Settings2 size={19}/></button></header><div className="profile-strip"><div className="avatar">{user.firstName.slice(0,1)}</div><div className="profile-copy"><strong>{user.firstName}</strong><small>@{user.username || "telegram_user"}</small></div><button className="icon-btn" onClick={logout} title="تسجيل الخروج"><LogOut size={17}/></button></div><div className="search-box"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="ابحث في المحادثات"/></div><div className="contact-search"><UserRoundSearch size={16}/><input value={contactQuery} onChange={e=>setContactQuery(e.target.value)} onKeyDown={e=>e.key==="Enter" && void searchPeople()} placeholder="ابحث عن أشخاص"/><button onClick={()=>void searchPeople()}>بحث</button></div><div className="community-actions"><button onClick={()=>void createCommunity("group")}><UsersRound size={15}/> مجموعة</button><button onClick={()=>void createCommunity("channel")}><RadioTower size={15}/> قناة</button></div>{showContacts && <div className="contact-results"><div className="contact-results-head"><b>نتائج البحث</b><button onClick={()=>setShowContacts(false)}>إغلاق</button></div>{contactResults.map(person=><div className="contact-result" key={person.id}><span>{person.firstName} {person.lastName}</span><small>{person.username ? "@"+person.username : person.phone || person.id}</small></div>)}</div>}<div className="list-title"><span>الرسائل</span><button onClick={()=>loadDialogs()} className="icon-btn" title="تحديث"><RefreshCw size={16}/></button></div><div className="dialog-list">{filtered.map(d=><button key={d.id} className={selected?.id===d.id?"dialog active":"dialog"} onClick={()=>setSelected(d)}><div className="avatar">{d.title.slice(0,1)}</div><div className="dialog-info"><strong>{d.title}</strong><p>{d.lastMessage || "ابدأ محادثتك الآن"}</p></div>{d.unreadCount>0 && <span className="unread">{d.unreadCount}</span>}</button>)}{!filtered.length && <div className="empty-list"><MessageCircle size={26}/><p>لا توجد محادثات لعرضها</p></div>}</div><div className="side-bottom"><ShieldCheck size={15}/> اتصال مباشر عبر Telegram</div></aside><section className={selected ? "chat-panel" : "chat-panel desktop-empty"}>{selected ? <><header className="chat-head"><button className="icon-btn back-btn" onClick={()=>setSelected(null)}><ArrowLeft/></button><div className="avatar">{selected.title.slice(0,1)}</div><div><strong>{selected.title}</strong><small>{uploading ? "جارٍ إرسال الصورة..." : "محادثة عبر Telegram"}</small></div></header><div className="chat-content"><div className="message-list">{messages.length ? messages.map(m=><div key={m.id} className={m.outgoing ? "bubble-wrap mine" : "bubble-wrap"}><div className={m.outgoing ? "bubble outgoing" : "bubble incoming"}>{m.text}{m.hasMedia && mediaUrls[m.id] && <img className="message-media" src={mediaUrls[m.id]} alt="وسائط مرسلة عبر Telegram" loading="lazy"/>}<small className="message-time">{m.date ? new Date(m.date).toLocaleTimeString("ar", {hour:"2-digit",minute:"2-digit"}) : ""}</small></div><div className="message-actions">{m.outgoing && <button title="تعديل" onClick={()=>void messageAction("edit",m)}><Pencil size={13}/></button>}<button title="تفاعل" onClick={()=>void messageAction("react",m)}><Heart size={13}/></button><button title="تثبيت" onClick={()=>void messageAction("pin",m)}><Pin size={13}/></button><button title="إعادة توجيه" onClick={()=>void messageAction("forward",m)}><Forward size={13}/></button><button title="حذف" onClick={()=>void messageAction("delete",m)}><Trash2 size={13}/></button></div></div>) : <div className="chat-placeholder"><div className="placeholder-icon"><MessageCircle size={30}/></div><h2>أهلاً بك في محادثتك</h2><p>لا توجد رسائل نصية حديثة للعرض. يمكنك بدء المحادثة الآن.</p></div>}</div></div><form className="composer" onSubmit={send}><input ref={fileInput} type="file" accept="image/*" hidden onChange={e=>void uploadImage(e.target.files?.[0])}/><button type="button" className="icon-btn" aria-label="إرفاق صورة" disabled={uploading} onClick={()=>fileInput.current?.click()}><ImagePlus size={19}/></button><input value={message} onChange={e=>setMessage(e.target.value)} placeholder="اكتب رسالتك هنا..." /><button type="button" className="icon-btn"><Smile size={19}/></button><button className="send-btn" disabled={busy || uploading || !message.trim()}><Send size={18}/></button></form></> : <div className="welcome"><div className="welcome-art"><MessageCircle size={42}/><span/></div><h2>مساحتك تبدأ من هنا</h2><p>اختر محادثة من القائمة لعرضها،<br/> أو ابدأ تواصلك بكل بساطة.</p><div className="welcome-line"><span/> MUNYAR MESSENGER <span/></div></div>}</section>{error && <div className="toast">{error}</div>}</main>;
 }
