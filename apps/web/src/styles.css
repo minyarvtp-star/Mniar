@@ -47,3 +47,24 @@ button,input{touch-action:manipulation}
 .message-media{display:block;width:min(100%,360px);max-height:420px;object-fit:contain;border-radius:12px;margin-top:7px;background:#0c101a}
 .bubble:has(.message-media){padding:8px;max-width:min(86%,390px)}
 @media(max-width:700px){.message-media{max-height:360px;width:min(100%,300px)}}
+
+/* Telegram feature controls */
+.contact-search{display:flex;align-items:center;gap:8px;margin:0 14px 9px;padding:0 10px;height:40px;border:1px solid #ffffff12;border-radius:12px;background:#101521;color:#8e96ab}
+.contact-search input{min-width:0;flex:1;background:none;border:0;outline:0;color:#fff;font-size:11px}
+.contact-search button,.contact-results-head button{border:0;background:#7769db;color:#fff;border-radius:8px;padding:6px 10px;font-size:10px}
+.community-actions{display:flex;gap:8px;padding:0 14px 12px}
+.community-actions button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;border:1px solid #ffffff13;background:#ffffff06;color:#bcb4ff;border-radius:10px;padding:9px 6px;font-size:10px}
+.contact-results{margin:0 14px 12px;padding:10px;border:1px solid #ffffff16;border-radius:12px;background:#20263a;max-height:180px;overflow:auto}
+.contact-results-head{display:flex;align-items:center;justify-content:space-between;color:#eee;font-size:10px;margin-bottom:7px}
+.contact-result{display:flex;justify-content:space-between;gap:8px;padding:7px 2px;border-top:1px solid #ffffff0c;color:#eee;font-size:10px}
+.contact-result small{color:#929ab0}
+.bubble-wrap{display:flex;flex-direction:column;max-width:min(88%,560px);align-self:flex-end;align-items:flex-end;gap:3px}
+.bubble-wrap.mine{align-self:flex-start;align-items:flex-start}
+.bubble-wrap .bubble{max-width:100%}
+.message-time{display:block;text-align:left;color:#b8b9ce;font-size:8px;opacity:.7;margin-top:3px}
+.message-actions{display:flex;gap:3px;opacity:.65;transition:opacity .15s}
+.bubble-wrap:hover .message-actions,.bubble-wrap:focus-within .message-actions{opacity:1}
+.message-actions button{width:26px;height:25px;display:grid;place-items:center;border:1px solid #ffffff10;border-radius:8px;background:#222a3d;color:#b8b1f6}
+.message-audio{display:block;max-width:280px;width:100%;margin-top:8px}
+.message-file{display:inline-flex;margin-top:8px;padding:9px 12px;border-radius:9px;background:#ffffff12;color:#d4ceff;font-size:11px;text-decoration:none}
+@media(max-width:700px){.contact-search{height:42px}.community-actions button{min-height:36px}.bubble-wrap{max-width:91%}.message-actions{opacity:1}.message-actions button{width:29px;height:28px}}
