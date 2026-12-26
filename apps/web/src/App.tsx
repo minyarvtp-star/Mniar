@@ -40,8 +40,38 @@ export default function App() {
     setDialogs(data.dialogs);
   }
   useEffect(() => { void loadConfig(); }, []);
-  useEffect(() => { if (token) { void fetch(`${API}/api/me`, { headers }).then(r => r.ok ? r.json() : Promise.reject()).then(d => { setUser(d.user); return loadDialogs(); }).catch(() => logout()); } }, [token]);
-  useEffect(() => { if (!token || !selected) { setMessages([]); return; } void fetch(`${API}/api/messages/${encodeURIComponent(selected.id)}`, { headers }).then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error); setMessages(d.messages); }).catch(e => setError(e instanceof Error ? e.message : "تعذر تحميل الرسائل")); }, [selected?.id, token]);
+  useEffect(() => {
+    if (!token) return;
+    let alive = true;
+    const restore = async () => {
+      try {
+        const response = await fetch(`${API}/api/me`, { headers });
+        if (!response.ok) throw new Error("Session expired");
+        const data = await response.json();
+        if (alive) { setUser(data.user); await loadDialogs(); }
+      } catch { if (alive) await logout(); }
+    };
+    void restore();
+    const timer = window.setInterval(() => { void loadDialogs().catch(() => undefined); }, 15000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [token]);
+  useEffect(() => {
+    if (!token || !selected) { setMessages([]); return; }
+    let alive = true;
+    const refreshMessages = async () => {
+      try {
+        const response = await fetch(`${API}/api/messages/${encodeURIComponent(selected.id)}`, { headers });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "تعذر تحميل الرسائل");
+        if (alive) setMessages(data.messages);
+      } catch (e) {
+        if (alive) setError(e instanceof Error ? e.message : "تعذر تحميل الرسائل");
+      }
+    };
+    void refreshMessages();
+    const timer = window.setInterval(() => { void refreshMessages(); }, 5000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [selected?.id, token]);
 
   async function requestCode(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError("");
