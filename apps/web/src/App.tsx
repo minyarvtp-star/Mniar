@@ -149,7 +149,7 @@ export default function App() {
     } catch (e) { setError(e instanceof Error ? e.message : "فشل التحقق"); }
     finally { setBusy(false); }
   }
-  async function logout() { try { await fetch(`${API}/api/auth/logout`, { method: "POST", headers }); } finally { localStorage.removeItem("munyar_session"); setToken(""); setUser(null); setDialogs([]); setSelected(null); } }
+  async function logout() { try { await fetch(`${API}/api/auth/logout`, { method: "POST", headers, body: JSON.stringify({}) }); } finally { localStorage.removeItem("munyar_session"); setToken(""); setUser(null); setDialogs([]); setSelected(null); } }
   async function loadOlderMessages() {
     if (!selected || loadingOlder || !hasMoreMessages || !messages.length) return;
     const oldestId = messages[0].id;
