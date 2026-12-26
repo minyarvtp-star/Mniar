@@ -1,19 +1,22 @@
 services:
   - type: web
-    name: munyar-telegram
+    name: munyar-telegram-6qk3
     runtime: node
+    region: oregon
     plan: free
     buildCommand: npm install && npm run build
     startCommand: npm start
     healthCheckPath: /health
+    autoDeployTrigger: commit
     envVars:
-      - key: NODE_ENV
-        value: production
-      - key: WEB_ORIGIN
-        sync: false
-      - key: TELEGRAM_API_ID
-        sync: false
-      - key: TELEGRAM_API_HASH
-        sync: false
-      - key: SESSION_TTL_MINUTES
-        value: "30"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: munyar-telegram-db
+          property: connectionString
+
+databases:
+  - name: munyar-telegram-db
+    databaseName: munyar_telegram_db
+    user: munyar_telegram_db_user
+    postgresMajorVersion: "18"
+    region: oregon
